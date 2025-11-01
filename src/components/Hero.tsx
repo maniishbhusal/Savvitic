@@ -5,7 +5,7 @@ import DashboardPreview from "./DashboardPreview";
 
 const Hero = () => {
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
+    <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-16">
       {/* Gradient Background */}
       <div className="absolute inset-0 bg-gradient-to-br from-primary via-accent/20 to-background -z-10" 
            style={{ backgroundImage: 'var(--gradient-mesh)' }} />
@@ -28,7 +28,7 @@ const Hero = () => {
                 Tame Your Reddit Saved Posts
               </h1>
               <h2 className="text-2xl lg:text-3xl text-muted-foreground font-medium">
-                Finally find what you're looking for. Stop letting great posts disappear into the void.
+                The search engine for your Reddit saved posts
               </h2>
             </div>
 

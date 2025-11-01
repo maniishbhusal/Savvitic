@@ -69,7 +69,7 @@ const OpenSource = () => {
                 <p className="text-muted-foreground leading-relaxed">
                   {benefit.description}
                 </p>
-                <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent-light font-semibold">
+                <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent-light hover:bg-accent/10 font-semibold transition-all px-2 py-1 rounded-md">
                   {benefit.cta} →
                 </Button>
               </CardContent>

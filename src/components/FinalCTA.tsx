@@ -3,16 +3,19 @@ import { Check, Zap } from "lucide-react";
 
 const FinalCTA = () => {
   return (
-    <section className="py-20 lg:py-32 relative overflow-hidden">
-      {/* Gradient Background */}
-      <div className="absolute inset-0 bg-gradient-to-br from-primary via-accent/40 to-reddit/30 -z-10" />
-      <div className="absolute inset-0 bg-gradient-to-t from-background/20 to-transparent -z-10" />
+    <section className="py-20 lg:py-32 relative overflow-hidden bg-gradient-to-br from-primary via-primary-light to-primary-lighter">
+      {/* Animated Grid Background */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:4rem_4rem] -z-10" />
       
-      {/* Floating Particles Effect */}
+      {/* Glowing Orbs */}
       <div className="absolute inset-0 overflow-hidden -z-10">
-        <div className="absolute top-1/4 left-1/4 w-64 h-64 bg-accent/20 rounded-full blur-3xl animate-float" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-reddit/20 rounded-full blur-3xl animate-float" style={{ animationDelay: "1s" }} />
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-accent/30 rounded-full blur-3xl animate-float" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-reddit/20 rounded-full blur-3xl animate-float" style={{ animationDelay: "1.5s" }} />
+        <div className="absolute top-1/2 left-1/2 w-64 h-64 bg-accent-light/20 rounded-full blur-3xl animate-float" style={{ animationDelay: "0.5s" }} />
       </div>
+      
+      {/* Spotlight Effect */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)] -z-10" />
 
       <div className="container mx-auto px-4">
         <div className="max-w-4xl mx-auto text-center space-y-8 animate-fade-in">
