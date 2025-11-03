@@ -88,12 +88,6 @@ REST_FRAMEWORK = {
 # Custom user model
 AUTH_USER_MODEL = 'authentication.User'
 
-# Session settings (required for OAuth state storage)
-SESSION_ENGINE = 'django.contrib.sessions.backends.db'
-SESSION_COOKIE_SECURE = not os.getenv('DEBUG', 'False') == 'True'
-SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = 'Lax'
-
 # Spectacular Settings
 SPECTACULAR_SETTINGS = {
     "TITLE": "Savvitic",

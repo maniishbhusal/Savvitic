@@ -1,7 +1,6 @@
 import os
-import secrets
 import requests
-from datetime import datetime, timedelta
+from datetime import timedelta
 from django.conf import settings
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -12,6 +11,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from .serializers import UserSerializer
+from .models import OAuthState
 
 User = get_user_model()
 
@@ -25,12 +25,12 @@ class RedditLoginView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        # Generate a random state for CSRF protection
-        state = secrets.token_urlsafe(32)
+        # Clean up expired states
+        OAuthState.cleanup_expired()
         
-        # Store state in session
-        request.session['oauth_state'] = state
-        request.session.save()
+        # Create and store state in database
+        oauth_state = OAuthState.create_state()
+        state = oauth_state.state
         
         # Build Reddit authorization URL
         params = {
@@ -66,13 +66,12 @@ class RedditCallbackView(APIView):
         if error:
             return redirect(f"{frontend_url}/?error={error}")
         
-        # Verify state (CSRF protection)
-        stored_state = request.session.get('oauth_state')
-        if not state or state != stored_state:
-            return redirect(f"{frontend_url}/?error=invalid_state")
+        if not code or not state:
+            return redirect(f"{frontend_url}/?error=missing_parameters")
         
-        # Clear the state from session
-        request.session.pop('oauth_state', None)
+        # Verify state using database
+        if not OAuthState.validate_state(state):
+            return redirect(f"{frontend_url}/?error=invalid_state")
         
         # Exchange code for access token
         auth = (
@@ -106,6 +105,9 @@ class RedditCallbackView(APIView):
             refresh_token = token_data.get('refresh_token')
             expires_in = token_data.get('expires_in', 3600)
             
+            if not access_token:
+                return redirect(f"{frontend_url}/?error=no_access_token")
+            
             # Calculate token expiration
             token_expires_at = timezone.now() + timedelta(seconds=expires_in)
             
@@ -126,6 +128,9 @@ class RedditCallbackView(APIView):
             # Create or update user in database
             reddit_username = user_data.get('name')
             reddit_id = user_data.get('id')
+            
+            if not reddit_username or not reddit_id:
+                return redirect(f"{frontend_url}/?error=invalid_user_data")
             
             user, created = User.objects.update_or_create(
                 reddit_id=reddit_id,
