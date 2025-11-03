@@ -1,13 +1,17 @@
 import os
 import secrets
 import requests
+from datetime import datetime, timedelta
 from django.conf import settings
 from django.shortcuts import redirect
+from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
+from .serializers import UserSerializer
 
 User = get_user_model()
 
@@ -15,35 +19,41 @@ REDDIT_AUTH_URL = "https://www.reddit.com/api/v1/authorize"
 REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
 REDDIT_USER_URL = "https://oauth.reddit.com/api/v1/me"
 
+
 class RedditLoginView(APIView):
     """Initiates Reddit OAuth flow"""
+    permission_classes = [AllowAny]
     
     def get(self, request):
         # Generate a random state for CSRF protection
         state = secrets.token_urlsafe(32)
         
-        # Store state in session (you'll need to enable sessions)
+        # Store state in session
         request.session['oauth_state'] = state
+        request.session.save()
         
         # Build Reddit authorization URL
         params = {
-            'client_id': os.getenv('REDDIT_CLIENT_ID'),
+            'client_id': settings.REDDIT_CLIENT_ID,
             'response_type': 'code',
             'state': state,
-            'redirect_uri': os.getenv('REDDIT_REDIRECT_URI'),
+            'redirect_uri': settings.REDDIT_REDIRECT_URI,
             'duration': 'permanent',
             'scope': 'identity history read save'
         }
         
-        auth_url = f"{REDDIT_AUTH_URL}?{'&'.join([f'{k}={v}' for k, v in params.items()])}"
+        param_string = '&'.join([f'{k}={v}' for k, v in params.items()])
+        auth_url = f"{REDDIT_AUTH_URL}?{param_string}"
         
         return Response({
-            'auth_url': auth_url
+            'auth_url': auth_url,
+            'state': state
         })
 
 
 class RedditCallbackView(APIView):
     """Handles Reddit OAuth callback"""
+    permission_classes = [AllowAny]
     
     def get(self, request):
         # Get authorization code and state from query params
@@ -51,26 +61,29 @@ class RedditCallbackView(APIView):
         state = request.GET.get('state')
         error = request.GET.get('error')
         
+        frontend_url = settings.FRONTEND_URL
+        
         if error:
-            frontend_url = os.getenv('FRONTEND_URL')
             return redirect(f"{frontend_url}/?error={error}")
         
         # Verify state (CSRF protection)
         stored_state = request.session.get('oauth_state')
         if not state or state != stored_state:
-            frontend_url = os.getenv('FRONTEND_URL')
             return redirect(f"{frontend_url}/?error=invalid_state")
+        
+        # Clear the state from session
+        request.session.pop('oauth_state', None)
         
         # Exchange code for access token
         auth = (
-            os.getenv('REDDIT_CLIENT_ID'),
-            os.getenv('REDDIT_CLIENT_SECRET')
+            settings.REDDIT_CLIENT_ID,
+            settings.REDDIT_CLIENT_SECRET
         )
         
         data = {
             'grant_type': 'authorization_code',
             'code': code,
-            'redirect_uri': os.getenv('REDDIT_REDIRECT_URI')
+            'redirect_uri': settings.REDDIT_REDIRECT_URI
         }
         
         headers = {
@@ -83,13 +96,18 @@ class RedditCallbackView(APIView):
                 REDDIT_TOKEN_URL,
                 auth=auth,
                 data=data,
-                headers=headers
+                headers=headers,
+                timeout=10
             )
             token_response.raise_for_status()
             token_data = token_response.json()
             
             access_token = token_data.get('access_token')
             refresh_token = token_data.get('refresh_token')
+            expires_in = token_data.get('expires_in', 3600)
+            
+            # Calculate token expiration
+            token_expires_at = timezone.now() + timedelta(seconds=expires_in)
             
             # Get user info from Reddit
             user_headers = {
@@ -99,7 +117,8 @@ class RedditCallbackView(APIView):
             
             user_response = requests.get(
                 REDDIT_USER_URL,
-                headers=user_headers
+                headers=user_headers,
+                timeout=10
             )
             user_response.raise_for_status()
             user_data = user_response.json()
@@ -108,18 +127,16 @@ class RedditCallbackView(APIView):
             reddit_username = user_data.get('name')
             reddit_id = user_data.get('id')
             
-            user, created = User.objects.get_or_create(
-                username=reddit_username,
+            user, created = User.objects.update_or_create(
+                reddit_id=reddit_id,
                 defaults={
-                    'email': f'{reddit_username}@reddit.placeholder.com'
+                    'username': reddit_username,
+                    'email': f'{reddit_username}@reddit.placeholder.com',
+                    'reddit_access_token': access_token,
+                    'reddit_refresh_token': refresh_token,
+                    'reddit_token_expires_at': token_expires_at,
                 }
             )
-            
-            # Store Reddit tokens (you'll need to add these fields to your User model)
-            user.reddit_access_token = access_token
-            user.reddit_refresh_token = refresh_token
-            user.reddit_id = reddit_id
-            user.save()
             
             # Generate JWT tokens for your app
             refresh = RefreshToken.for_user(user)
@@ -127,28 +144,58 @@ class RedditCallbackView(APIView):
             jwt_refresh_token = str(refresh)
             
             # Redirect to frontend with tokens
-            frontend_url = os.getenv('FRONTEND_URL')
             return redirect(
                 f"{frontend_url}/auth/callback?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}"
             )
             
         except requests.exceptions.RequestException as e:
-            frontend_url = os.getenv('FRONTEND_URL')
+            print(f"Reddit OAuth error: {str(e)}")
             return redirect(f"{frontend_url}/?error=authentication_failed")
+        except Exception as e:
+            print(f"Unexpected error: {str(e)}")
+            return redirect(f"{frontend_url}/?error=server_error")
 
 
 class UserProfileView(APIView):
     """Get authenticated user's profile"""
+    permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        if not request.user.is_authenticated:
+        serializer = UserSerializer(request.user)
+        return Response(serializer.data)
+    
+    def patch(self, request):
+        serializer = UserSerializer(
+            request.user, 
+            data=request.data, 
+            partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(
+            serializer.errors, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+
+class LogoutView(APIView):
+    """Logout user and blacklist refresh token"""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        try:
+            refresh_token = request.data.get('refresh_token')
+            if refresh_token:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            
             return Response(
-                {'error': 'Not authenticated'},
-                status=status.HTTP_401_UNAUTHORIZED
+                {'message': 'Successfully logged out'},
+                status=status.HTTP_205_RESET_CONTENT
             )
-        
-        return Response({
-            'username': request.user.username,
-            'reddit_id': getattr(request.user, 'reddit_id', None),
-            'email': request.user.email
-        })
+        except Exception as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
