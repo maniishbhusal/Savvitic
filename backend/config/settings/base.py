@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 from dotenv import load_dotenv
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -37,6 +38,8 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     # "django.contrib.sites",
     "corsheaders",
+
+    "authentication",
 ]
 
 
@@ -72,13 +75,25 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # REST Framework Configuration
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
+# Custom user model
+AUTH_USER_MODEL = 'authentication.User'
+
+# Session settings (required for OAuth state storage)
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SESSION_COOKIE_SECURE = not os.getenv('DEBUG', 'False') == 'True'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+
 # Spectacular Settings
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Global Calling Service API",
-    "DESCRIPTION": "API for a web-based calling service that allows users to make crystal-clear calls to 200+ countries directly from their browser. Features include competitive pricing starting at $0.02/min, no downloads required, and a 100% open-source transparent platform.",
+    "TITLE": "Savvitic",
+    "DESCRIPTION": "Savvitic is the open-source tool that gives you a powerful search engine and reminder system for your Reddit saves. Organize, search, and resurface your saved posts in one clean dashboard.",
     "VERSION": "1.0.0",
 }
 
