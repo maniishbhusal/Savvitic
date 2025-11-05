@@ -1,0 +1,206 @@
+import os
+import requests
+from datetime import timedelta
+from django.conf import settings
+from django.shortcuts import redirect
+from django.utils import timezone
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework_simplejwt.tokens import RefreshToken
+from django.contrib.auth import get_user_model
+from .serializers import UserSerializer
+from .models import OAuthState
+
+User = get_user_model()
+
+REDDIT_AUTH_URL = "https://www.reddit.com/api/v1/authorize"
+REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
+REDDIT_USER_URL = "https://oauth.reddit.com/api/v1/me"
+
+
+class RedditLoginView(APIView):
+    """Initiates Reddit OAuth flow"""
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        # Clean up expired states
+        OAuthState.cleanup_expired()
+        
+        # Create and store state in database
+        oauth_state = OAuthState.create_state()
+        state = oauth_state.state
+        
+        # Build Reddit authorization URL
+        params = {
+            'client_id': settings.REDDIT_CLIENT_ID,
+            'response_type': 'code',
+            'state': state,
+            'redirect_uri': settings.REDDIT_REDIRECT_URI,
+            'duration': 'permanent',
+            'scope': 'identity history read save'
+        }
+        
+        param_string = '&'.join([f'{k}={v}' for k, v in params.items()])
+        auth_url = f"{REDDIT_AUTH_URL}?{param_string}"
+        
+        return Response({
+            'auth_url': auth_url,
+            'state': state
+        })
+
+
+class RedditCallbackView(APIView):
+    """Handles Reddit OAuth callback"""
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        # Get authorization code and state from query params
+        code = request.GET.get('code')
+        state = request.GET.get('state')
+        error = request.GET.get('error')
+        
+        frontend_url = settings.FRONTEND_URL
+        
+        if error:
+            return redirect(f"{frontend_url}/?error={error}")
+        
+        if not code or not state:
+            return redirect(f"{frontend_url}/?error=missing_parameters")
+        
+        # Verify state using database
+        if not OAuthState.validate_state(state):
+            return redirect(f"{frontend_url}/?error=invalid_state")
+        
+        # Exchange code for access token
+        auth = (
+            settings.REDDIT_CLIENT_ID,
+            settings.REDDIT_CLIENT_SECRET
+        )
+        
+        data = {
+            'grant_type': 'authorization_code',
+            'code': code,
+            'redirect_uri': settings.REDDIT_REDIRECT_URI
+        }
+        
+        headers = {
+            'User-Agent': 'Savvitic/1.0'
+        }
+        
+        try:
+            # Get access token
+            token_response = requests.post(
+                REDDIT_TOKEN_URL,
+                auth=auth,
+                data=data,
+                headers=headers,
+                timeout=10
+            )
+            token_response.raise_for_status()
+            token_data = token_response.json()
+            
+            access_token = token_data.get('access_token')
+            refresh_token = token_data.get('refresh_token')
+            expires_in = token_data.get('expires_in', 3600)
+            
+            if not access_token:
+                return redirect(f"{frontend_url}/?error=no_access_token")
+            
+            # Calculate token expiration
+            token_expires_at = timezone.now() + timedelta(seconds=expires_in)
+            
+            # Get user info from Reddit
+            user_headers = {
+                'Authorization': f'Bearer {access_token}',
+                'User-Agent': 'Savvitic/1.0'
+            }
+            
+            user_response = requests.get(
+                REDDIT_USER_URL,
+                headers=user_headers,
+                timeout=10
+            )
+            user_response.raise_for_status()
+            user_data = user_response.json()
+            
+            # Create or update user in database
+            reddit_username = user_data.get('name')
+            reddit_id = user_data.get('id')
+            
+            if not reddit_username or not reddit_id:
+                return redirect(f"{frontend_url}/?error=invalid_user_data")
+            
+            user, created = User.objects.update_or_create(
+                reddit_id=reddit_id,
+                defaults={
+                    'username': reddit_username,
+                    'email': f'{reddit_username}@reddit.placeholder.com',
+                    'reddit_access_token': access_token,
+                    'reddit_refresh_token': refresh_token,
+                    'reddit_token_expires_at': token_expires_at,
+                }
+            )
+            
+            # Generate JWT tokens for your app
+            refresh = RefreshToken.for_user(user)
+            jwt_access_token = str(refresh.access_token)
+            jwt_refresh_token = str(refresh)
+            
+            # Redirect to frontend with tokens
+            return redirect(
+                f"{frontend_url}/auth/callback?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}"
+            )
+            
+        except requests.exceptions.RequestException as e:
+            print(f"Reddit OAuth error: {str(e)}")
+            return redirect(f"{frontend_url}/?error=authentication_failed")
+        except Exception as e:
+            print(f"Unexpected error: {str(e)}")
+            return redirect(f"{frontend_url}/?error=server_error")
+
+
+class UserProfileView(APIView):
+    """Get authenticated user's profile"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        serializer = UserSerializer(request.user)
+        return Response(serializer.data)
+    
+    def patch(self, request):
+        serializer = UserSerializer(
+            request.user, 
+            data=request.data, 
+            partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(
+            serializer.errors, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+
+class LogoutView(APIView):
+    """Logout user and blacklist refresh token"""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        try:
+            refresh_token = request.data.get('refresh_token')
+            if refresh_token:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            
+            return Response(
+                {'message': 'Successfully logged out'},
+                status=status.HTTP_205_RESET_CONTENT
+            )
+        except Exception as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )

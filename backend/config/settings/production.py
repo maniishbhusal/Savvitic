@@ -1,14 +1,14 @@
 from .base import *
-import os
 
 # CSRF_TRUSTED_ORIGINS = ['']
 DEBUG = False
 SECRET_KEY = os.getenv("SECRET_KEY")
-ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "b2kall.com").split(",")
+ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "savvitic.com").split(",")
 
-CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "https://b2kall.com").split(
+CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "https://savvitic.com").split(
     ","
 )
+CORS_ALLOW_CREDENTIALS = True
 
 # Database
 DATABASES = {

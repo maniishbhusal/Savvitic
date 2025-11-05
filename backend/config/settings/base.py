@@ -10,8 +10,10 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -37,6 +39,8 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     # "django.contrib.sites",
     "corsheaders",
+
+    "authentication",
 ]
 
 
@@ -72,13 +76,22 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # REST Framework Configuration
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
+# Custom user model
+AUTH_USER_MODEL = 'authentication.User'
+
 # Spectacular Settings
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Global Calling Service API",
-    "DESCRIPTION": "API for a web-based calling service that allows users to make crystal-clear calls to 200+ countries directly from their browser. Features include competitive pricing starting at $0.02/min, no downloads required, and a 100% open-source transparent platform.",
+    "TITLE": "Savvitic",
+    "DESCRIPTION": "Savvitic is the open-source tool that gives you a powerful search engine and reminder system for your Reddit saves. Organize, search, and resurface your saved posts in one clean dashboard.",
     "VERSION": "1.0.0",
 }
 
@@ -122,3 +135,24 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Simple JWT Settings
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'ALGORITHM': 'HS256',
+    'SIGNING_KEY': os.getenv('SECRET_KEY'),
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'AUTH_HEADER_NAME': 'HTTP_AUTHORIZATION',
+    'USER_ID_FIELD': 'id',
+    'USER_ID_CLAIM': 'user_id',
+}
+
+# Reddit OAuth Settings
+REDDIT_CLIENT_ID = os.getenv('REDDIT_CLIENT_ID')
+REDDIT_CLIENT_SECRET = os.getenv('REDDIT_CLIENT_SECRET')
+REDDIT_REDIRECT_URI = os.getenv('REDDIT_REDIRECT_URI')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')

@@ -2,8 +2,22 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Github, Zap, Check } from "lucide-react";
 import DashboardPreview from "./DashboardPreview";
+import { useAuth } from "@/contexts/AuthContext";
+import { useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
+import { toast } from "sonner";
 
 const Hero = () => {
+  const { login, isLoading } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    const error = searchParams.get('error');
+    if (error) {
+      toast.error(`Authentication failed: ${error}`);
+    }
+  }, [searchParams]);
+
   return (
     <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-16">
       {/* Gradient Background */}
@@ -21,7 +35,6 @@ const Hero = () => {
               <Github className="w-4 h-4" />
               100% Open Source • 1.2k GitHub Stars
             </Badge>
-
             {/* Headlines */}
             <div className="space-y-4">
               <h1 className="text-5xl lg:text-7xl font-bold text-primary leading-tight">
@@ -31,24 +44,31 @@ const Hero = () => {
                 The search engine for your Reddit saved posts
               </h2>
             </div>
-
             {/* Description */}
             <p className="text-lg text-muted-foreground leading-relaxed max-w-xl">
               Savvitic is the open-source tool that gives you a powerful search engine and reminder system for your Reddit saves. Organize, search, and resurface your saved posts in one clean dashboard.
             </p>
-
             {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button size="lg" className="bg-accent hover:bg-accent-light text-accent-foreground text-lg px-8 py-6 shadow-lg hover-lift">
+              <Button 
+                size="lg" 
+                className="bg-accent hover:bg-accent-light text-accent-foreground text-lg px-8 py-6 shadow-lg hover-lift"
+                onClick={login}
+                disabled={isLoading}
+              >
                 <Zap className="w-5 h-5 mr-2" />
-                Get Started - It's Free
+                {isLoading ? 'Connecting...' : 'Get Started - It\'s Free'}
               </Button>
-              <Button size="lg" variant="outline" className="text-lg px-8 py-6 border-2 hover-lift">
+              <Button 
+                size="lg" 
+                variant="outline" 
+                className="text-lg px-8 py-6 border-2 hover-lift"
+                onClick={() => window.open('https://github.com/yourusername/savvitic', '_blank')}
+              >
                 <Github className="w-5 h-5 mr-2" />
                 View on GitHub
               </Button>
             </div>
-
             {/* Trust Badges */}
             <div className="flex flex-wrap gap-6 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
@@ -65,7 +85,6 @@ const Hero = () => {
               </div>
             </div>
           </div>
-
           {/* Right: Dashboard Preview */}
           <div className="animate-fade-in animate-float">
             <DashboardPreview />
