@@ -1,0 +1,25 @@
+# Root-level gitignore for Savvitic
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE/Editor specific
+.vscode/
+.idea/
+*.sublime-*
+
+# Environment variables (if placed at root)
+.env
+.env.local
+.env.production
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+temp/
