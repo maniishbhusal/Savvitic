@@ -1,0 +1,1082 @@
+# Savvitic MVP Implementation - Step-by-Step TODO List
+
+**Approach:** Build API → Test → Frontend Integration for each feature sequentially
+
+**Timeline:** 4-5 weeks
+**Goal:** Production-ready SaaS with 100+ posts (Free tier), unlimited (Premium via DodoPayments)
+
+---
+
+## ✅ COMPLETED
+- [x] Reddit OAuth 2.0 authentication
+- [x] JWT token management (access + refresh)
+- [x] Token blacklisting on logout
+- [x] Automatic token refresh
+- [x] 51 passing authentication tests
+- [x] Frontend: Landing page, Auth flow, Protected routes
+- [x] shadcn/ui components setup
+
+---
+
+## 🚀 PHASE 1: Infrastructure Setup
+
+### 1.1 Celery + Redis Configuration
+- [ ] Create `backend/config/celery.py`
+- [ ] Update `backend/config/__init__.py` to load Celery
+- [ ] Add Celery and Redis settings to `base.py`
+- [ ] Add logging configuration
+- [ ] Create logs directory
+- [ ] Test Celery: Run debug task
+  ```bash
+  # Terminal 1: Start Redis
+  redis-server
+
+  # Terminal 2: Start Celery worker
+  cd backend
+  celery -A config worker --loglevel=info
+
+  # Terminal 3: Test debug task
+  python manage.py shell
+  >>> from config.celery import debug_task
+  >>> debug_task.delay()
+  ```
+- [ ] Verify task execution in logs
+
+### 1.2 Database Optimization Tools
+- [ ] Add `django-debug-toolbar` to requirements.txt
+- [ ] Install: `pip install django-debug-toolbar`
+- [ ] Add to `INSTALLED_APPS` (development only)
+- [ ] Configure middleware and URLs
+- [ ] Create `.env.example` with all required variables
+- [ ] Update `.gitignore` for logs directory
+
+**Checkpoint:** ✅ Celery worker runs successfully, debug task executes
+
+---
+
+## 📦 PHASE 2: Subscription & Usage Limits (Build First!)
+
+**Why first?** Every feature depends on tier limits, so build the foundation early.
+
+### 2.1 Backend: Subscriptions App
+
+#### 2.1.1 Create App & Models
+- [ ] Create app: `python manage.py startapp subscriptions`
+- [ ] Add `subscriptions` to `INSTALLED_APPS`
+- [ ] Create models in `subscriptions/models.py`:
+  - `UserSubscription` model:
+    - Fields: `user` (OneToOne), `tier`, `posts_limit`, `reminders_limit`, `posts_count`, `reminders_count`, `dodo_customer_id`, `dodo_subscription_id`, `subscription_status`, `current_period_start`, `current_period_end`, `cancel_at_period_end`
+    - Methods: `can_import_more_posts()`, `can_create_reminder()`, `increment_posts_count()`, `increment_reminders_count()`, `get_usage_percentage()`
+    - Choices: `TIER_CHOICES = [('FREE', 'Free'), ('PREMIUM', 'Premium')]`
+    - Defaults: FREE tier (100 posts, 1 reminder)
+- [ ] Create migrations: `python manage.py makemigrations`
+- [ ] Apply migrations: `python manage.py migrate`
+- [ ] Register in admin: `subscriptions/admin.py`
+
+#### 2.1.2 Create Serializers
+- [ ] Create `subscriptions/serializers.py`:
+  - `UserSubscriptionSerializer`
+  - `UsageStatsSerializer` (read-only for usage display)
+
+#### 2.1.3 Create API Endpoints
+- [ ] Create `subscriptions/views.py`:
+  - `GET /api/subscriptions/usage/` - Get current usage and limits
+  - `POST /api/subscriptions/create-checkout/` - Initiate DodoPayments checkout (Phase 7)
+  - `POST /api/subscriptions/webhook/` - Handle DodoPayments webhooks (Phase 7)
+  - `POST /api/subscriptions/cancel/` - Cancel subscription
+  - `GET /api/subscriptions/billing-portal/` - Get billing portal URL
+- [ ] Create `subscriptions/urls.py`
+- [ ] Include in main `config/urls.py`
+
+#### 2.1.4 Usage Limit Decorators
+- [ ] Create `subscriptions/decorators.py`:
+  - `@require_posts_limit` - Check before import
+  - `@require_reminders_limit` - Check before creating reminder
+- [ ] Create `subscriptions/exceptions.py`:
+  - `UsageLimitExceeded` exception
+
+#### 2.1.5 Signals
+- [ ] Create `subscriptions/signals.py`:
+  - Signal to auto-create UserSubscription when User is created
+  - Connect signal in `apps.py`
+
+#### 2.1.6 Tests
+- [ ] Create `subscriptions/test_models.py`:
+  - Test tier defaults (FREE: 100 posts, 1 reminder)
+  - Test `can_import_more_posts()` logic
+  - Test `can_create_reminder()` logic
+  - Test usage increment methods
+- [ ] Create `subscriptions/test_api.py`:
+  - Test GET usage endpoint
+  - Test limit enforcement
+  - Test premium user has unlimited access
+- [ ] Create `subscriptions/test_signals.py`:
+  - Test auto-creation of UserSubscription
+- [ ] Run tests: `python -m pytest subscriptions/`
+
+**Target:** 15+ tests passing
+
+### 2.2 Frontend: Usage Display
+
+#### 2.2.1 API Integration
+- [ ] Add to `lib/api.ts`:
+  - `getUsageStats()` - Fetch current usage
+
+#### 2.2.2 Create Usage Components
+- [ ] Create `components/subscriptions/UsageIndicator.tsx`:
+  - Progress bar: "75/100 posts used"
+  - Color coding: green (<70%), yellow (70-90%), red (>90%)
+  - Premium badge if unlimited
+- [ ] Create `components/subscriptions/UpgradePrompt.tsx`:
+  - CTA button "Upgrade to Premium"
+  - Highlight unlimited features
+- [ ] Create `components/subscriptions/LimitReachedModal.tsx`:
+  - Block actions when limit reached
+  - Show upgrade options
+
+#### 2.2.3 Integrate in Dashboard
+- [ ] Update `pages/Dashboard.tsx`:
+  - Add UsageIndicator to sidebar/header
+  - Fetch usage stats on mount
+  - Cache with React Query (5-min stale time)
+
+**Checkpoint:** ✅ API returns usage stats, Frontend displays progress bar
+
+---
+
+## 📝 PHASE 3: Reddit Posts - Import & Management
+
+### 3.1 Backend: Posts App
+
+#### 3.1.1 Create App & Models
+- [ ] Create app: `python manage.py startapp posts`
+- [ ] Add `posts` to `INSTALLED_APPS`
+- [ ] Create models in `posts/models.py`:
+  - `SavedPost` model:
+    - Fields: `user`, `reddit_post_id` (unique, indexed), `title` (TextField for full-text search), `content`, `author`, `subreddit` (indexed), `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `last_synced_at`, `notes`, `is_deleted`, `deleted_at`
+    - Indexes: `[user, -saved_at]`, `[user, subreddit]`, full-text on title+content (PostgreSQL)
+    - Meta: `ordering = ['-saved_at']`
+  - `ImportJob` model:
+    - Fields: `user`, `status` (PENDING/IN_PROGRESS/COMPLETED/FAILED), `total_items`, `processed_items`, `failed_items`, `started_at`, `completed_at`, `error_message`, `estimated_time_remaining`
+    - Properties: `progress_percentage`, `is_complete`
+    - Status choices: `STATUS_CHOICES`
+- [ ] Create migrations and apply
+- [ ] Register in admin
+
+#### 3.1.2 Reddit API Client Utility
+- [ ] Create `posts/reddit_client.py`:
+  - Class `RedditAPIClient`:
+    - Method: `fetch_saved_posts(user, limit=100)` - Fetch paginated saves
+    - Method: `get_post_details(post_id)` - Get single post
+    - Rate limiting: 60 requests/min (use `time.sleep()` between batches)
+    - Exponential backoff on errors
+    - Use user's `reddit_access_token` (auto-refreshed by auth system)
+  - Helper: `parse_reddit_post_data(reddit_json)` - Extract relevant fields
+
+#### 3.1.3 Celery Task for Import
+- [ ] Create `posts/tasks.py`:
+  - Task: `import_reddit_saves_task(user_id, import_job_id)`
+    - Check usage limit via `UserSubscription.can_import_more_posts()`
+    - If limit reached, fail gracefully with message
+    - Fetch from Reddit in batches (100 per request)
+    - Create/update SavedPost records (use `update_or_create`)
+    - Update ImportJob progress after each batch
+    - Calculate estimated time remaining
+    - Increment `UserSubscription.posts_count`
+    - Handle rate limits (sleep between requests)
+    - Handle errors (log and continue, mark failed items)
+    - On completion: Set ImportJob status to COMPLETED
+    - On error: Set status to FAILED with error_message
+    - Text-only: Don't download images, store URLs only
+
+#### 3.1.4 Create Serializers
+- [ ] Create `posts/serializers.py`:
+  - `SavedPostSerializer` (list view - minimal fields)
+  - `SavedPostDetailSerializer` (detail view - all fields + tags)
+  - `ImportJobSerializer`
+
+#### 3.1.5 Create API Endpoints
+- [ ] Create `posts/views.py`:
+  - `GET /api/posts/` - List posts (paginated, 20 per page)
+    - Query params: `subreddit`, `post_type`, `search` (full-text), `tag`
+    - Use `select_related('user')` and `prefetch_related('tags')`
+  - `GET /api/posts/{id}/` - Get single post
+  - `PATCH /api/posts/{id}/` - Update notes only
+  - `DELETE /api/posts/{id}/` - Soft delete (set `is_deleted=True`)
+  - `GET /api/posts/search/` - Full-text search
+    - PostgreSQL: Use `SearchVector` and `SearchQuery`
+    - Search in title + content
+  - `POST /api/posts/import/` - Trigger import
+    - Check limit via decorator: `@require_posts_limit`
+    - Create ImportJob record
+    - Trigger Celery task: `import_reddit_saves_task.delay(user.id, job.id)`
+    - Return job ID and estimated time
+  - `GET /api/posts/import/status/` - Get latest import job status
+    - Return progress percentage, status, estimated time
+- [ ] Create `posts/urls.py`
+- [ ] Include in main `config/urls.py`
+
+#### 3.1.6 Tests
+- [ ] Create `posts/test_models.py`:
+  - Test SavedPost creation
+  - Test ImportJob progress calculation
+- [ ] Create `posts/test_reddit_client.py`:
+  - Mock Reddit API responses
+  - Test fetch_saved_posts
+  - Test rate limiting
+  - Test error handling
+- [ ] Create `posts/test_tasks.py`:
+  - Mock Reddit API
+  - Test import task success flow
+  - Test limit enforcement (FREE tier: stops at 100)
+  - Test progress tracking
+  - Test error handling
+- [ ] Create `posts/test_api.py`:
+  - Test list endpoint (pagination, filters)
+  - Test search endpoint
+  - Test import trigger
+  - Test import status
+  - Test update notes
+  - Test soft delete
+- [ ] Run tests: `python -m pytest posts/`
+
+**Target:** 30+ tests passing (Total: 45+ tests)
+
+### 3.2 Frontend: Posts Dashboard
+
+#### 3.2.1 API Integration
+- [ ] Add to `lib/api.ts`:
+  - `getPosts(page, filters)` - List posts
+  - `getPost(id)` - Get single post
+  - `updatePost(id, data)` - Update notes
+  - `deletePost(id)` - Soft delete
+  - `searchPosts(query, filters)` - Search
+  - `triggerImport()` - Start import
+  - `getImportStatus()` - Poll import progress
+
+#### 3.2.2 Create Welcome Modal
+- [ ] Create `components/posts/WelcomeModal.tsx`:
+  - Show on first login (check if `posts_count === 0`)
+  - Headline: "Import Your Reddit Saves"
+  - Show estimated time based on Reddit API
+  - Button: "Start Import"
+  - On click: Call `triggerImport()`, close modal, show ImportProgress
+
+#### 3.2.3 Create Import Progress UI
+- [ ] Create `components/posts/ImportProgress.tsx`:
+  - Progress bar with percentage
+  - Status text: "Importing... 450/1,250 posts"
+  - Estimated time remaining
+  - Real-time updates: Poll `getImportStatus()` every 3 seconds
+  - Show success message on completion
+  - Handle errors gracefully
+
+#### 3.2.4 Create Dashboard Layout
+- [ ] Create `components/posts/DashboardLayout.tsx`:
+  - Two-column: Sidebar (filters) + Main content (posts)
+  - Header: Search bar + View toggle + Usage indicator
+  - Responsive: Collapsible sidebar on mobile
+
+#### 3.2.5 Create Sidebar Filters
+- [ ] Create `components/posts/Sidebar.tsx`:
+  - Sections:
+    - "All Bookmarks" (count)
+    - "Unsorted" (no tags, count)
+    - "By Subreddit" (collapsible list, top 10)
+    - "By Tag" (created in Phase 4)
+    - "Downloads" (images/videos - Phase 8)
+  - Active state styling
+  - Click to filter posts
+
+#### 3.2.6 Create Posts Display Components
+- [ ] Create `components/posts/PostCard.tsx`:
+  - Card style (similar to image example)
+  - Show: thumbnail (if exists), title, excerpt (first 150 chars), author, subreddit badge, date, tags (when implemented)
+  - Hover: Show more actions (edit notes, delete, add reminder)
+  - Click: Open PostDetail modal
+- [ ] Create `components/posts/PostsList.tsx`:
+  - Compact table view
+  - Columns: Title, Subreddit, Tags, Date, Actions
+  - Row click: Open PostDetail
+- [ ] Create `components/posts/PostsGrid.tsx`:
+  - CSS Grid layout (3-4 columns desktop, 1-2 mobile)
+  - Map over posts, render PostCard
+  - Infinite scroll (React Query `useInfiniteQuery`)
+- [ ] Create `components/posts/ViewToggle.tsx`:
+  - Switch between Grid and List view
+  - Save preference to localStorage
+
+#### 3.2.7 Create Post Detail Modal
+- [ ] Create `components/posts/PostDetail.tsx`:
+  - Full post content
+  - Metadata: author, subreddit, score, comments, date
+  - Link to original Reddit post
+  - Notes section (editable textarea)
+  - Tag manager (Phase 4)
+  - Reminder button (Phase 5)
+  - Delete button (soft delete)
+
+#### 3.2.8 Create Search UI
+- [ ] Create `components/posts/SearchBar.tsx`:
+  - Debounced input (500ms delay)
+  - Search icon
+  - Clear button
+  - Keyboard shortcut: Cmd/Ctrl + K to focus
+- [ ] Create `components/posts/SearchResults.tsx`:
+  - Highlight matching text
+  - Show result count
+  - Filter options (subreddit, date range)
+
+#### 3.2.9 Create Empty States
+- [ ] Create `components/posts/EmptyState.tsx`:
+  - No posts: Show "Import your Reddit saves"
+  - No search results: "No results found"
+  - No tags (later): "Create your first tag"
+
+#### 3.2.10 Update Dashboard Page
+- [ ] Update `pages/Dashboard.tsx`:
+  - Remove placeholder UI
+  - Add WelcomeModal (conditionally on first visit)
+  - Add ImportProgress (show if import in progress)
+  - Add DashboardLayout with Sidebar + PostsGrid/PostsList
+  - React Query setup:
+    - `useInfiniteQuery` for posts (20 per page)
+    - `useQuery` for import status (poll if in progress)
+    - Cache: 5-min stale time
+    - Optimistic updates for notes, delete
+
+**Checkpoint:** ✅ Users can import Reddit saves, view posts in grid/list, search, edit notes
+
+---
+
+## 🏷️ PHASE 4: Tags - Organization System
+
+### 4.1 Backend: Tags App
+
+#### 4.1.1 Create App & Models
+- [ ] Create app: `python manage.py startapp tags`
+- [ ] Add `tags` to `INSTALLED_APPS`
+- [ ] Create models in `tags/models.py`:
+  - `Tag` model:
+    - Fields: `user`, `name`, `color` (hex), `created_at`
+    - Unique constraint: `user + name`
+    - Index: `[user, name]`
+    - Meta: `ordering = ['name']`
+- [ ] Update `posts/models.py`:
+  - Add ManyToManyField: `tags = models.ManyToManyField('tags.Tag', related_name='posts', blank=True)`
+- [ ] Create migrations and apply
+- [ ] Register in admin
+
+#### 4.1.2 Create Serializers
+- [ ] Create `tags/serializers.py`:
+  - `TagSerializer`
+  - `TagWithCountSerializer` (include post count)
+
+#### 4.1.3 Create API Endpoints
+- [ ] Create `tags/views.py`:
+  - `GET /api/tags/` - List user's tags (with post counts)
+  - `POST /api/tags/` - Create tag
+    - Validate: max 50 tags per user (FREE and PREMIUM)
+    - Validate: name length (1-50 chars)
+    - Default color: random from palette
+  - `PATCH /api/tags/{id}/` - Update tag (name, color)
+  - `DELETE /api/tags/{id}/` - Delete tag (also removes from all posts)
+  - `POST /api/posts/{post_id}/tags/` - Add tags to post (bulk)
+    - Body: `{"tag_ids": [1, 2, 3]}`
+  - `DELETE /api/posts/{post_id}/tags/{tag_id}/` - Remove tag from post
+  - `GET /api/tags/suggestions/` - Tag autocomplete (search by name)
+- [ ] Create `tags/urls.py`
+- [ ] Include in main `config/urls.py`
+
+#### 4.1.4 Update Posts Serializer
+- [ ] Update `posts/serializers.py`:
+  - Add `tags` field to `SavedPostDetailSerializer` (nested `TagSerializer`)
+
+#### 4.1.5 Tests
+- [ ] Create `tags/test_models.py`:
+  - Test unique constraint (user + name)
+- [ ] Create `tags/test_api.py`:
+  - Test CRUD operations
+  - Test tag-post association
+  - Test tag deletion (cascade to posts)
+  - Test max tags limit
+  - Test autocomplete
+- [ ] Run tests: `python -m pytest tags/`
+
+**Target:** 15+ tests passing (Total: 60+ tests)
+
+### 4.2 Frontend: Tag Management UI
+
+#### 4.2.1 API Integration
+- [ ] Add to `lib/api.ts`:
+  - `getTags()` - List tags
+  - `createTag(data)` - Create tag
+  - `updateTag(id, data)` - Update tag
+  - `deleteTag(id)` - Delete tag
+  - `addTagsToPost(postId, tagIds)` - Bulk add
+  - `removeTagFromPost(postId, tagId)` - Remove tag
+
+#### 4.2.2 Create Tag Components
+- [ ] Create `components/tags/TagBadge.tsx`:
+  - Pill shape with color background
+  - Tag name
+  - Optional close icon (for removal)
+- [ ] Create `components/tags/TagPicker.tsx`:
+  - Multi-select dropdown (use shadcn Command component)
+  - Autocomplete as you type
+  - Create new tag inline (if not exists)
+  - Show selected tags as badges
+- [ ] Create `components/tags/TagManager.tsx`:
+  - Modal/drawer for managing all tags
+  - List all tags with post counts
+  - Edit button (change name/color)
+  - Delete button (with confirmation)
+  - Color picker (use shadcn Popover + color swatches)
+- [ ] Create `components/tags/CreateTagDialog.tsx`:
+  - Simple form: name + color picker
+  - Validation: unique name, max length
+  - Submit: Create tag
+
+#### 4.2.3 Integrate Tags in Posts
+- [ ] Update `PostCard.tsx`:
+  - Display tags as badges below title
+  - Click badge to filter by tag
+- [ ] Update `PostDetail.tsx`:
+  - Add TagPicker section
+  - Allow adding/removing tags
+  - Optimistic updates (React Query mutation)
+- [ ] Update `Sidebar.tsx`:
+  - Add "Tags" section
+  - List all tags with counts
+  - Click to filter posts by tag
+  - "+ Manage Tags" button (opens TagManager)
+
+#### 4.2.4 Tag Filtering
+- [ ] Update `PostsGrid.tsx` / `PostsList.tsx`:
+  - Accept `selectedTag` prop
+  - Filter posts by tag
+  - Show "Showing posts tagged: [tag name]" header
+
+**Checkpoint:** ✅ Users can create tags, assign to posts, filter by tags
+
+---
+
+## ⏰ PHASE 5: Reminders - Scheduled Notifications
+
+### 5.1 Backend: Reminders App
+
+#### 5.1.1 Create App & Models
+- [ ] Create app: `python manage.py startapp reminders`
+- [ ] Add `reminders` to `INSTALLED_APPS`
+- [ ] Create models in `reminders/models.py`:
+  - `Reminder` model:
+    - Fields: `user`, `post` (ForeignKey to SavedPost), `reminder_date`, `message`, `is_sent`, `sent_at`, `created_at`, `updated_at`
+    - Indexes: `[user, reminder_date]`, `[is_sent, reminder_date]`
+    - Meta: `ordering = ['reminder_date']`
+- [ ] Create migrations and apply
+- [ ] Register in admin
+
+#### 5.1.2 Create Serializers
+- [ ] Create `reminders/serializers.py`:
+  - `ReminderSerializer`
+  - `ReminderListSerializer` (include post title)
+
+#### 5.1.3 Create API Endpoints
+- [ ] Create `reminders/views.py`:
+  - `GET /api/reminders/` - List user's reminders (filter: upcoming, past, all)
+  - `POST /api/reminders/` - Create reminder
+    - Check limit: `@require_reminders_limit` decorator
+    - Validate: `reminder_date` must be in future
+    - Increment `UserSubscription.reminders_count`
+  - `PATCH /api/reminders/{id}/` - Update reminder
+  - `DELETE /api/reminders/{id}/` - Delete reminder
+    - Decrement `UserSubscription.reminders_count`
+- [ ] Create `reminders/urls.py`
+- [ ] Include in main `config/urls.py`
+
+#### 5.1.4 Email Templates
+- [ ] Create `reminders/templates/email/reminder.html`:
+  - Subject: "[Savvitic Reminder] {post_title}"
+  - Body: Post title, link to Savvitic dashboard, custom message, link to original Reddit post
+  - Footer: Unsubscribe link (optional)
+- [ ] Create `reminders/templates/email/reminder.txt` (plain text version)
+
+#### 5.1.5 Celery Task for Sending Reminders
+- [ ] Create `reminders/tasks.py`:
+  - Task: `send_due_reminders()`
+    - Query: `Reminder.objects.filter(is_sent=False, reminder_date__lte=now())`
+    - Loop through reminders:
+      - Get user's email
+      - Render email template
+      - Send email via Django email backend
+      - Mark `is_sent=True`, set `sent_at=now()`
+      - Log success/failure
+    - Schedule: Celery Beat (every 15 minutes)
+
+#### 5.1.6 Update Celery Beat Schedule
+- [ ] Update `config/celery.py`:
+  - Add `send_due_reminders` to `beat_schedule` (already done)
+
+#### 5.1.7 Tests
+- [ ] Create `reminders/test_models.py`:
+  - Test reminder creation
+- [ ] Create `reminders/test_api.py`:
+  - Test CRUD operations
+  - Test limit enforcement (FREE: 1 reminder, PREMIUM: unlimited)
+  - Test future date validation
+- [ ] Create `reminders/test_tasks.py`:
+  - Mock email sending
+  - Test `send_due_reminders` task
+  - Test marking as sent
+  - Test multiple reminders in batch
+- [ ] Run tests: `python -m pytest reminders/`
+
+**Target:** 15+ tests passing (Total: 75+ tests)
+
+### 5.2 Frontend: Reminders UI
+
+#### 5.2.1 API Integration
+- [ ] Add to `lib/api.ts`:
+  - `getReminders()` - List reminders
+  - `createReminder(data)` - Create reminder
+  - `updateReminder(id, data)` - Update reminder
+  - `deleteReminder(id)` - Delete reminder
+
+#### 5.2.2 Create Reminder Components
+- [ ] Create `components/reminders/ReminderForm.tsx`:
+  - Date picker (use shadcn Calendar + Popover)
+  - Time picker (dropdown or input)
+  - Optional message (textarea)
+  - Submit: Create reminder
+  - Validation: Future date only
+  - Show limit warning for FREE users
+- [ ] Create `components/reminders/RemindersList.tsx`:
+  - List all upcoming reminders
+  - Group by date (Today, Tomorrow, This Week, Later)
+  - Show post title + reminder date
+  - Edit/Delete buttons
+  - Empty state: "No reminders set"
+- [ ] Create `components/reminders/ReminderBadge.tsx`:
+  - Bell icon if post has reminder
+  - Show date on hover
+
+#### 5.2.3 Integrate Reminders in Posts
+- [ ] Update `PostCard.tsx`:
+  - Show ReminderBadge if post has reminder
+- [ ] Update `PostDetail.tsx`:
+  - Add "Set Reminder" button
+  - Click: Open ReminderForm
+  - If reminder exists: Show edit/delete options
+
+#### 5.2.4 Create Reminders Page
+- [ ] Create `pages/Reminders.tsx`:
+  - List all reminders (RemindersList component)
+  - Filter: Upcoming, All, Past
+  - Quick actions: Mark as completed, Delete
+
+#### 5.2.5 Update Navigation
+- [ ] Update sidebar/header:
+  - Add "Reminders" link
+  - Show count badge (upcoming reminders)
+
+**Checkpoint:** ✅ Users can set reminders, receive emails on schedule
+
+---
+
+## 💳 PHASE 6: DodoPayments - Subscription Billing
+
+### 6.1 Backend: DodoPayments Integration
+
+#### 6.1.1 Install DodoPayments SDK
+- [ ] Add to `requirements.txt`: `dodopayments-python`
+- [ ] Install: `pip install dodopayments-python`
+- [ ] Add env vars to `.env`:
+  - `DODO_API_KEY=your_api_key`
+  - `DODO_WEBHOOK_SECRET=your_webhook_secret`
+
+#### 6.1.2 Create DodoPayments Client
+- [ ] Create `subscriptions/dodo_client.py`:
+  - Initialize client: `DodoPayments(api_key=settings.DODO_API_KEY)`
+  - Method: `create_checkout_session(user, plan_id)` - Create payment link
+  - Method: `create_customer(user)` - Create Dodo customer
+  - Method: `cancel_subscription(subscription_id)` - Cancel subscription
+  - Method: `get_billing_portal_url(customer_id)` - Get portal link
+
+#### 6.1.3 Create Products/Plans in DodoPayments Dashboard
+- [ ] Log in to DodoPayments dashboard
+- [ ] Create product: "Savvitic Premium"
+- [ ] Create plan: "Monthly - $9.99/month" (or your pricing)
+- [ ] Note down: `product_id` and `plan_id`
+- [ ] Add to settings: `DODO_PREMIUM_PLAN_ID`
+
+#### 6.1.4 Implement Checkout Flow
+- [ ] Update `subscriptions/views.py`:
+  - `POST /api/subscriptions/create-checkout/`:
+    - Create/get Dodo customer
+    - Create checkout session
+    - Return checkout URL
+    - User redirects to DodoPayments hosted page
+  - `POST /api/subscriptions/webhook/`:
+    - Verify webhook signature
+    - Handle events:
+      - `subscription.created` - Update UserSubscription (status=ACTIVE, tier=PREMIUM)
+      - `subscription.updated` - Update subscription details
+      - `subscription.canceled` - Set tier back to FREE
+      - `payment.succeeded` - Log payment
+      - `payment.failed` - Notify user
+    - Return 200 OK
+  - `POST /api/subscriptions/cancel/`:
+    - Call `cancel_subscription()`
+    - Update UserSubscription
+  - `GET /api/subscriptions/billing-portal/`:
+    - Return portal URL for managing subscription
+
+#### 6.1.5 Webhook Signature Verification
+- [ ] Add to `subscriptions/utils.py`:
+  - Function: `verify_dodo_webhook(request)` - Verify signature using webhook secret
+  - Raise exception if invalid
+
+#### 6.1.6 Tests
+- [ ] Create `subscriptions/test_dodo_integration.py`:
+  - Mock DodoPayments API calls
+  - Test checkout session creation
+  - Test webhook handling (subscription.created)
+  - Test webhook handling (subscription.canceled)
+  - Test signature verification
+  - Test upgrade flow (FREE → PREMIUM)
+  - Test downgrade flow (PREMIUM → FREE)
+- [ ] Run tests: `python -m pytest subscriptions/`
+
+**Target:** 10+ new tests (Total: 85+ tests)
+
+### 6.2 Frontend: Pricing & Checkout
+
+#### 6.2.1 API Integration
+- [ ] Add to `lib/api.ts`:
+  - `createCheckoutSession()` - Get checkout URL
+  - `cancelSubscription()` - Cancel subscription
+  - `getBillingPortalUrl()` - Get portal URL
+
+#### 6.2.2 Update Pricing Page
+- [ ] Update `pages/Index.tsx` (existing Pricing section):
+  - Ensure pricing matches DodoPayments plan
+  - Update feature list (100 posts vs unlimited, 1 reminder vs unlimited)
+  - Add "Get Started" button for Premium
+  - On click: Call `createCheckoutSession()`, redirect to Dodo checkout
+
+#### 6.2.3 Create Checkout Flow
+- [ ] Create `components/subscriptions/CheckoutButton.tsx`:
+  - Button: "Upgrade to Premium"
+  - On click: Trigger checkout
+  - Loading state during API call
+  - Redirect to DodoPayments hosted page
+
+#### 6.2.4 Create Subscription Settings
+- [ ] Create `pages/Settings.tsx`:
+  - Tab: Account, Subscription, Notifications
+  - Subscription tab:
+    - Show current plan (FREE or PREMIUM)
+    - If FREE: Show "Upgrade" button
+    - If PREMIUM:
+      - Show subscription details (next billing date, amount)
+      - "Manage Billing" button → Redirect to Dodo portal
+      - "Cancel Subscription" button (with confirmation)
+
+#### 6.2.5 Update Navigation
+- [ ] Add "Settings" link to sidebar/header
+
+#### 6.2.6 Handle Post-Checkout Redirect
+- [ ] Create `pages/CheckoutSuccess.tsx`:
+  - Success message: "Welcome to Premium!"
+  - Confetti animation (optional)
+  - Link to dashboard
+- [ ] Update router: `/checkout/success` route
+
+**Checkpoint:** ✅ Users can upgrade to Premium, webhooks activate subscription
+
+---
+
+## 🚀 PHASE 7: Performance Optimization
+
+### 7.1 Backend Optimization
+
+#### 7.1.1 Database Indexes
+- [ ] Review all queries with Django Debug Toolbar
+- [ ] Add missing indexes:
+  - `SavedPost`: Composite index on `[user_id, saved_at]`
+  - `Reminder`: Composite index on `[is_sent, reminder_date]`
+- [ ] Create migration for indexes
+- [ ] Apply migration
+
+#### 7.1.2 Query Optimization
+- [ ] Audit all API views:
+  - Add `select_related()` for ForeignKey lookups
+  - Add `prefetch_related()` for ManyToMany (tags)
+  - Example: `SavedPost.objects.select_related('user').prefetch_related('tags')`
+- [ ] Add `django-querycount` middleware (dev only) to detect N+1 queries
+
+#### 7.1.3 Redis Caching
+- [ ] Cache usage stats (15-min TTL):
+  - Key: `user:{user_id}:usage`
+  - Invalidate on: Import complete, Reminder created/deleted
+- [ ] Cache tag lists (1-hour TTL):
+  - Key: `user:{user_id}:tags`
+  - Invalidate on: Tag CRUD
+- [ ] Cache subreddit lists (1-hour TTL):
+  - Key: `user:{user_id}:subreddits`
+- [ ] Update views to use cache (Django `cache.get()` / `cache.set()`)
+
+#### 7.1.4 API Rate Limiting
+- [ ] Install: `pip install django-ratelimit`
+- [ ] Add to `requirements.txt`
+- [ ] Apply rate limits:
+  - Import: 1 req/hour per user
+  - Search: 30 req/min per user
+  - Other CRUD: 60 req/min per user
+- [ ] Return 429 status on limit exceeded
+
+#### 7.1.5 Pagination Optimization
+- [ ] Use cursor-based pagination for posts (better performance)
+- [ ] Update frontend infinite scroll to use cursor
+
+### 7.2 Frontend Optimization
+
+#### 7.2.1 React Query Configuration
+- [ ] Optimize stale times:
+  - Posts: 5 minutes
+  - Tags: 10 minutes
+  - Usage stats: 5 minutes
+- [ ] Enable prefetching for next page (infinite scroll)
+- [ ] Add loading skeletons for all lists
+
+#### 7.2.2 Code Splitting
+- [ ] Lazy load routes (React.lazy):
+  - Dashboard, Settings, Reminders
+- [ ] Lazy load heavy components:
+  - PostDetail modal, TagManager modal
+
+#### 7.2.3 Image Optimization
+- [ ] Use lazy loading for thumbnails (`loading="lazy"`)
+- [ ] Add placeholder blur effect while loading
+
+### 7.3 Security Hardening
+
+#### 7.3.1 Input Validation
+- [ ] Audit all serializers for validation:
+  - Max lengths, required fields, format checks
+- [ ] Add custom validators where needed
+
+#### 7.3.2 SQL Injection Prevention
+- [ ] Review: Ensure all queries use Django ORM (no raw SQL)
+- [ ] If raw SQL needed: Use parameterized queries
+
+#### 7.3.3 XSS Prevention
+- [ ] Frontend: Sanitize user content (post notes, reminder messages)
+- [ ] Use DOMPurify library for sanitization
+- [ ] Backend: Escape HTML in email templates
+
+#### 7.3.4 CORS Configuration
+- [ ] Update `config/settings/production.py`:
+  - Set `CORS_ALLOWED_ORIGINS` to production frontend URL
+  - Remove wildcard if present
+
+#### 7.3.5 HTTPS Enforcement (Production)
+- [ ] Set `SECURE_SSL_REDIRECT = True`
+- [ ] Set `SESSION_COOKIE_SECURE = True`
+- [ ] Set `CSRF_COOKIE_SECURE = True`
+
+**Checkpoint:** ✅ API response times < 200ms, queries optimized, security hardened
+
+---
+
+## ✅ PHASE 8: Testing & Quality Assurance
+
+### 8.1 Backend Testing
+
+#### 8.1.1 Comprehensive Test Coverage
+- [ ] Run: `python -m pytest --cov=. --cov-report=html`
+- [ ] Target: 80%+ coverage for all apps
+- [ ] Fix missing tests:
+  - Edge cases (expired tokens, invalid inputs)
+  - Error handling (API failures, email failures)
+  - Celery task failures
+
+#### 8.1.2 Integration Tests
+- [ ] Create `tests/test_integration.py`:
+  - End-to-end flow: OAuth → Import → Tag → Reminder → Upgrade
+  - Test user journey from signup to premium
+
+#### 8.1.3 Load Testing (Optional)
+- [ ] Use `locust` to simulate concurrent users
+- [ ] Test import task with multiple users
+- [ ] Ensure Celery workers handle load
+
+### 8.2 Frontend Testing
+
+#### 8.2.1 Manual Testing Checklist
+- [ ] OAuth flow works end-to-end
+- [ ] Import completes successfully (test with 100+ posts)
+- [ ] Search returns accurate results
+- [ ] Tagging works (create, assign, filter)
+- [ ] Reminders send emails on schedule (test with 1-min reminder)
+- [ ] Usage limits enforced (test FREE tier limit)
+- [ ] Payment flow completes (test with Dodo test cards)
+- [ ] Mobile responsive design works (test on real device)
+- [ ] Loading states display correctly
+- [ ] Error messages are user-friendly
+
+#### 8.2.2 Browser Testing
+- [ ] Test on Chrome, Firefox, Safari
+- [ ] Test on mobile (iOS Safari, Android Chrome)
+
+#### 8.2.3 Accessibility
+- [ ] Run Lighthouse audit (target: 90+ accessibility score)
+- [ ] Ensure keyboard navigation works
+- [ ] Add ARIA labels where needed
+
+### 8.3 Bug Fixes
+- [ ] Create GitHub Issues for bugs found
+- [ ] Prioritize: Critical → High → Medium → Low
+- [ ] Fix all critical and high priority bugs
+
+**Target:** 100+ backend tests passing, all manual tests pass
+
+---
+
+## 🚢 PHASE 9: Production Deployment
+
+### 9.1 Environment Configuration
+
+#### 9.1.1 Production Settings
+- [ ] Create `config/settings/production.py`:
+  - `DEBUG = False`
+  - `ALLOWED_HOSTS = [your-domain.com]`
+  - `SECURE_SSL_REDIRECT = True`
+  - `SESSION_COOKIE_SECURE = True`
+  - `CSRF_COOKIE_SECURE = True`
+- [ ] Set `DJANGO_SETTINGS_MODULE=config.settings.production`
+
+#### 9.1.2 Database Migration
+- [ ] Set up PostgreSQL database (production)
+- [ ] Update `DATABASES` in production settings
+- [ ] Run migrations: `python manage.py migrate`
+
+#### 9.1.3 Static Files
+- [ ] Configure WhiteNoise for static files
+- [ ] Run: `python manage.py collectstatic`
+- [ ] Or use CDN (Cloudflare, AWS S3)
+
+#### 9.1.4 Email Configuration
+- [ ] Set up SMTP provider (SendGrid, Mailgun, AWS SES)
+- [ ] Update `EMAIL_BACKEND` to SMTP backend
+- [ ] Add credentials to environment variables
+- [ ] Test email sending
+
+#### 9.1.5 Environment Variables
+- [ ] Document all env vars in `.env.example`
+- [ ] Set up env vars in hosting platform
+- [ ] Required vars:
+  - `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`
+  - `DATABASE_URL`
+  - `REDIS_URL`
+  - `CELERY_BROKER_URL`
+  - `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_REDIRECT_URI`
+  - `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`
+  - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`
+  - `FRONTEND_URL`
+
+### 9.2 Infrastructure Setup
+
+#### 9.2.1 Choose Hosting Platform
+- [ ] Options: Railway, Render, DigitalOcean, Heroku
+- [ ] Deploy backend (Django)
+- [ ] Deploy frontend (Vite build)
+
+#### 9.2.2 Set Up Workers
+- [ ] Deploy Celery worker (separate dyno/container)
+- [ ] Command: `celery -A config worker --loglevel=info`
+- [ ] Deploy Celery Beat scheduler
+- [ ] Command: `celery -A config beat --loglevel=info`
+
+#### 9.2.3 Set Up Redis
+- [ ] Use managed Redis (Railway, Render, AWS ElastiCache)
+- [ ] Or self-hosted (DigitalOcean Droplet)
+
+#### 9.2.4 Set Up PostgreSQL
+- [ ] Use managed PostgreSQL (Railway, Render, AWS RDS)
+- [ ] Configure automated backups (daily)
+
+### 9.3 Monitoring & Logging
+
+#### 9.3.1 Error Tracking
+- [ ] Set up Sentry (free tier)
+- [ ] Install: `pip install sentry-sdk`
+- [ ] Configure in settings
+- [ ] Test error reporting
+
+#### 9.3.2 Health Check Endpoint
+- [ ] Create `config/views.py`:
+  - `GET /api/health/` - Return 200 OK
+  - Check: Database connection, Redis connection, Celery worker status
+- [ ] Add to `config/urls.py`
+
+#### 9.3.3 Uptime Monitoring
+- [ ] Use UptimeRobot (free) to ping health endpoint
+- [ ] Alert on downtime (email/SMS)
+
+#### 9.3.4 Celery Monitoring
+- [ ] Set up Flower (Celery monitoring tool)
+- [ ] Deploy Flower dashboard (optional)
+
+### 9.4 DNS & SSL
+
+#### 9.4.1 Domain Configuration
+- [ ] Point domain to hosting platform
+- [ ] Configure DNS records (A/CNAME)
+
+#### 9.4.2 SSL Certificate
+- [ ] Enable SSL on hosting platform (usually automatic)
+- [ ] Or use Cloudflare for SSL
+
+### 9.5 Final Checks
+
+#### 9.5.1 Production Testing
+- [ ] Test OAuth flow on production
+- [ ] Test import with real Reddit account
+- [ ] Test payment with real credit card (then refund)
+- [ ] Test email sending (reminder notification)
+
+#### 9.5.2 Performance Testing
+- [ ] Run Lighthouse audit on production URL
+- [ ] Target: 90+ performance, accessibility, best practices, SEO
+
+#### 9.5.3 Security Scan
+- [ ] Run security scan (e.g., Mozilla Observatory)
+- [ ] Fix any vulnerabilities
+
+---
+
+## 🎉 PHASE 10: Launch!
+
+### 10.1 Pre-Launch
+
+#### 10.1.1 Documentation
+- [ ] Update README.md with installation instructions
+- [ ] Add screenshots/GIFs
+- [ ] Add demo video (optional)
+
+#### 10.1.2 Marketing Assets
+- [ ] Create Twitter/X announcement post
+- [ ] Create Product Hunt submission
+- [ ] Create Reddit post (r/selfhosted, r/reddit)
+
+### 10.2 Launch Day
+- [ ] Announce on Twitter/X
+- [ ] Submit to Product Hunt
+- [ ] Post on Reddit
+- [ ] Share with beta users
+
+### 10.3 Post-Launch
+
+#### 10.3.1 Monitor
+- [ ] Watch Sentry for errors
+- [ ] Monitor server resources (CPU, memory)
+- [ ] Check Celery queue length
+
+#### 10.3.2 User Feedback
+- [ ] Set up feedback form (Tally, Typeform)
+- [ ] Monitor support emails
+- [ ] Create GitHub Discussions for feature requests
+
+#### 10.3.3 Iterate
+- [ ] Fix bugs reported by users
+- [ ] Implement high-priority feature requests
+- [ ] Optimize based on usage patterns
+
+---
+
+## 📊 Success Metrics
+
+### Technical Metrics
+- ✅ 100+ backend tests passing
+- ✅ API response times < 200ms (p95)
+- ✅ Import success rate > 95%
+- ✅ Email delivery rate > 99%
+- ✅ Zero security vulnerabilities
+- ✅ Lighthouse score: 90+ (all categories)
+
+### Business Metrics (Track after launch)
+- User signups
+- Import completion rate
+- Free → Premium conversion rate
+- Monthly recurring revenue (MRR)
+- Churn rate
+
+---
+
+## 🛠️ Tools & Commands Reference
+
+### Backend
+```bash
+# Start development server
+cd backend
+python manage.py runserver
+
+# Run tests
+python -m pytest
+python -m pytest -v  # Verbose
+python -m pytest -k "test_name"  # Specific test
+python -m pytest --cov=.  # Coverage
+
+# Celery worker
+celery -A config worker --loglevel=info
+
+# Celery beat
+celery -A config beat --loglevel=info
+
+# Redis (local)
+redis-server
+
+# Migrations
+python manage.py makemigrations
+python manage.py migrate
+
+# Create superuser
+python manage.py createsuperuser
+
+# Linting
+ruff check .
+ruff format .
+```
+
+### Frontend
+```bash
+# Start dev server
+cd frontend
+npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build
+npm run preview
+
+# Lint
+npm run lint
+```
+
+---
+
+## 📝 Notes
+
+- **Progress Tracking:** Check off items as you complete them
+- **Testing:** Run tests after each phase before moving to frontend
+- **Git Commits:** Commit after each completed feature
+- **Documentation:** Update comments and docstrings as you code
+- **Code Review:** Review your own code before moving to next phase
+
+**Estimated Total Time:** 4-5 weeks (full-time) or 8-10 weeks (part-time)
+
+---
+
+**Let's build something amazing! 🚀**
