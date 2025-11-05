@@ -42,8 +42,13 @@ api.interceptors.response.use(
             { refresh: refreshToken }
           );
 
-          const { access } = response.data;
+          const { access, refresh } = response.data;
           localStorage.setItem('access_token', access);
+
+          // Save new refresh token (token rotation)
+          if (refresh) {
+            localStorage.setItem('refresh_token', refresh);
+          }
 
           // Retry original request with new token
           originalRequest.headers.Authorization = `Bearer ${access}`;
