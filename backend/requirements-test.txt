@@ -1,0 +1,19 @@
+# Testing dependencies for Savvitic backend
+# Install with: pip install -r requirements-test.txt
+
+# Core testing framework
+pytest==8.0.0
+pytest-django==4.8.0
+
+# Coverage reporting
+pytest-cov==4.1.0
+
+# Test data generation
+factory-boy==3.3.0
+faker==24.0.0
+
+# Parallel test execution (optional, for faster tests)
+pytest-xdist==3.5.0
+
+# Mocking and fixtures
+pytest-mock==3.12.0
