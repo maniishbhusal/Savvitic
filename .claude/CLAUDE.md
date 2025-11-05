@@ -548,3 +548,5 @@ npm run test:coverage
 8. **Backups** - Automated database backups (daily minimum)
 9. **Rate Limiting** - Configure Django RateLimiting or use Nginx
 10. **Caching** - Set up Redis for session storage and caching
+
+- use context7 to check up-to-date docs when needed for implementing new libraries or frameworks, or adding features using them.
