@@ -94,7 +94,12 @@ npm run lint
   - `reddit_access_token` - Reddit OAuth access token
   - `reddit_refresh_token` - Reddit OAuth refresh token
   - `reddit_token_expires_at` - Token expiration timestamp
-- Property: `has_reddit_auth` - Check if user has valid Reddit tokens
+- Properties:
+  - `has_reddit_auth` - Check if user has valid Reddit tokens
+  - `is_reddit_token_expired` - Check if Reddit token is expired
+  - `needs_reddit_token_refresh` - Check if token needs refresh (5-min buffer)
+- Methods:
+  - `refresh_reddit_token()` - Refresh Reddit access token, returns new token data
 
 **API Authentication:**
 - Uses `rest_framework_simplejwt.authentication.JWTAuthentication`
@@ -168,10 +173,22 @@ The app requests these Reddit API scopes:
 - This prevents CSRF attacks during OAuth flow
 
 ### Token Refresh Flow
+
+**See `TOKEN_MANAGEMENT.md` for comprehensive documentation.**
+
+**JWT Tokens (App Authentication):**
 - Frontend automatically refreshes expired access tokens using refresh token
+- Race condition prevention: Only one refresh request at a time, other requests queue and wait
 - If refresh fails, user is logged out and redirected to home page
 - Backend uses rotating refresh tokens - new refresh token issued on each refresh
 - Old refresh tokens are blacklisted after rotation
+
+**Reddit Tokens (Reddit API Access):**
+- Proactive refresh: Tokens refreshed 5 minutes before expiration
+- User model provides: `needs_reddit_token_refresh`, `is_reddit_token_expired`, `refresh_reddit_token()`
+- Utility mixin/decorator available for views: `EnsureRedditTokenMixin` and `@ensure_reddit_token`
+- API endpoints: `/api/auth/reddit/refresh/` (manual), `/api/auth/reddit/status/` (auto-refresh)
+- When building Reddit API features, use utilities from `backend/authentication/utils.py`
 
 ### CORS Configuration
 - Backend allows credentials (`CORS_ALLOW_CREDENTIALS = True`)
