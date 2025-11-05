@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { refreshTokenIfNeeded } from '@/lib/api';
-import { setTokens as storeTokens, clearTokens, hasValidTokens } from '@/lib/auth';
+import { setTokens as storeTokens, clearTokens, hasValidTokens, getRefreshToken } from '@/lib/auth';
 
 interface User {
   username: string;
@@ -84,10 +84,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = () => {
-    clearTokens();
-    setUser(null);
-    navigate('/');
+  const logout = async () => {
+    try {
+      const refreshToken = getRefreshToken();
+      if (refreshToken) {
+        // Call backend to blacklist the refresh token
+        await api.post('/auth/logout/', { refresh_token: refreshToken });
+      }
+    } catch (error) {
+      console.error('Logout failed:', error);
+      // Continue with logout even if backend call fails
+    } finally {
+      // Always clear local tokens and redirect
+      clearTokens();
+      setUser(null);
+      navigate('/');
+    }
   };
 
   return (

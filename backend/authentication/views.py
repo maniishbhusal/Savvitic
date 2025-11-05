@@ -1,4 +1,5 @@
 import os
+import logging
 import requests
 from datetime import timedelta
 from django.conf import settings
@@ -14,6 +15,7 @@ from django.contrib.auth import get_user_model
 from .serializers import UserSerializer
 from .models import OAuthState
 
+logger = logging.getLogger(__name__)
 User = get_user_model()
 
 REDDIT_AUTH_URL = "https://www.reddit.com/api/v1/authorize"
@@ -158,10 +160,18 @@ class RedditCallbackView(APIView):
             )
             
         except requests.exceptions.RequestException as e:
-            print(f"Reddit OAuth error: {str(e)}")
+            logger.error(
+                f"Reddit OAuth error: {str(e)}",
+                exc_info=True,
+                extra={'state': state[:10] if state else None}
+            )
             return redirect(f"{frontend_url}/?error=authentication_failed")
         except Exception as e:
-            print(f"Unexpected error: {str(e)}")
+            logger.error(
+                f"Unexpected error during Reddit OAuth: {str(e)}",
+                exc_info=True,
+                extra={'state': state[:10] if state else None}
+            )
             return redirect(f"{frontend_url}/?error=server_error")
 
 
@@ -198,14 +208,20 @@ class LogoutView(APIView):
             if refresh_token:
                 token = RefreshToken(refresh_token)
                 token.blacklist()
+                logger.info(f"User {request.user.id} logged out successfully")
 
             return Response(
                 {'message': 'Successfully logged out'},
                 status=status.HTTP_205_RESET_CONTENT
             )
         except Exception as e:
+            logger.error(
+                f"Logout failed for user {request.user.id}: {str(e)}",
+                exc_info=True,
+                extra={'user_id': request.user.id}
+            )
             return Response(
-                {'error': str(e)},
+                {'error': 'Failed to logout', 'code': 'LOGOUT_FAILED'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -219,25 +235,35 @@ class RefreshRedditTokenView(APIView):
 
         if not user.has_reddit_auth:
             return Response(
-                {'error': 'No Reddit authentication found'},
+                {'error': 'No Reddit authentication found', 'code': 'NO_REDDIT_AUTH'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         try:
             token_data = user.refresh_reddit_token()
+            logger.info(f"Reddit token refreshed successfully for user {user.id}")
             return Response({
                 'message': 'Reddit token refreshed successfully',
                 'expires_at': token_data['expires_at'],
                 'expires_in': token_data['expires_in']
             })
         except ValueError as e:
+            logger.warning(
+                f"Reddit token refresh failed for user {user.id}: {str(e)}",
+                extra={'user_id': user.id}
+            )
             return Response(
-                {'error': str(e)},
+                {'error': str(e), 'code': 'REDDIT_REFRESH_FAILED'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         except Exception as e:
+            logger.error(
+                f"Unexpected error refreshing Reddit token for user {user.id}: {str(e)}",
+                exc_info=True,
+                extra={'user_id': user.id}
+            )
             return Response(
-                {'error': 'Failed to refresh Reddit token'},
+                {'error': 'Failed to refresh Reddit token', 'code': 'REDDIT_REFRESH_ERROR'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 

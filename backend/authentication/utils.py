@@ -1,9 +1,12 @@
 """
 Utility functions and mixins for Reddit token management
 """
+import logging
 from functools import wraps
 from rest_framework.response import Response
 from rest_framework import status
+
+logger = logging.getLogger(__name__)
 
 
 class EnsureRedditTokenMixin:
@@ -42,7 +45,11 @@ class EnsureRedditTokenMixin:
                 except Exception as e:
                     # Log the error but don't fail the request
                     # Individual views can handle missing tokens as needed
-                    print(f"Failed to auto-refresh Reddit token: {str(e)}")
+                    logger.warning(
+                        f"Failed to auto-refresh Reddit token for user {user.id}: {str(e)}",
+                        exc_info=True,
+                        extra={'user_id': user.id, 'username': user.username}
+                    )
 
 
 def ensure_reddit_token(view_func):
@@ -66,7 +73,10 @@ def ensure_reddit_token(view_func):
             # Check if user has Reddit authentication
             if not user.has_reddit_auth:
                 return Response(
-                    {'error': 'Reddit authentication required. Please connect your Reddit account.'},
+                    {
+                        'error': 'Reddit authentication required. Please connect your Reddit account.',
+                        'code': 'NO_REDDIT_AUTH'
+                    },
                     status=status.HTTP_401_UNAUTHORIZED
                 )
 
@@ -75,8 +85,16 @@ def ensure_reddit_token(view_func):
                 try:
                     user.refresh_reddit_token()
                 except Exception as e:
+                    logger.error(
+                        f"Failed to refresh Reddit token for user {user.id}: {str(e)}",
+                        exc_info=True,
+                        extra={'user_id': user.id}
+                    )
                     return Response(
-                        {'error': f'Failed to refresh Reddit token: {str(e)}'},
+                        {
+                            'error': f'Failed to refresh Reddit token: {str(e)}',
+                            'code': 'REDDIT_REFRESH_FAILED'
+                        },
                         status=status.HTTP_401_UNAUTHORIZED
                     )
 
