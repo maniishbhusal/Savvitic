@@ -187,14 +187,14 @@ class UserProfileView(APIView):
 class LogoutView(APIView):
     """Logout user and blacklist refresh token"""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request):
         try:
             refresh_token = request.data.get('refresh_token')
             if refresh_token:
                 token = RefreshToken(refresh_token)
                 token.blacklist()
-            
+
             return Response(
                 {'message': 'Successfully logged out'},
                 status=status.HTTP_205_RESET_CONTENT
@@ -204,3 +204,73 @@ class LogoutView(APIView):
                 {'error': str(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+
+class RefreshRedditTokenView(APIView):
+    """Refresh Reddit access token"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+
+        if not user.has_reddit_auth:
+            return Response(
+                {'error': 'No Reddit authentication found'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            token_data = user.refresh_reddit_token()
+            return Response({
+                'message': 'Reddit token refreshed successfully',
+                'expires_at': token_data['expires_at'],
+                'expires_in': token_data['expires_in']
+            })
+        except ValueError as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        except Exception as e:
+            return Response(
+                {'error': 'Failed to refresh Reddit token'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class RedditTokenStatusView(APIView):
+    """Check Reddit token status and auto-refresh if needed"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+
+        if not user.has_reddit_auth:
+            return Response({
+                'authenticated': False,
+                'message': 'No Reddit authentication found'
+            })
+
+        # Auto-refresh if token needs refresh
+        if user.needs_reddit_token_refresh:
+            try:
+                user.refresh_reddit_token()
+                return Response({
+                    'authenticated': True,
+                    'token_refreshed': True,
+                    'expires_at': user.reddit_token_expires_at,
+                    'message': 'Token automatically refreshed'
+                })
+            except Exception as e:
+                return Response({
+                    'authenticated': False,
+                    'error': 'Failed to refresh token',
+                    'message': str(e)
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({
+            'authenticated': True,
+            'token_refreshed': False,
+            'expires_at': user.reddit_token_expires_at,
+            'is_expired': user.is_reddit_token_expired
+        })

@@ -3,6 +3,7 @@ from django.db import models
 from django.utils import timezone
 from datetime import timedelta
 import secrets
+import requests
 
 
 class User(AbstractUser):
@@ -47,6 +48,76 @@ class User(AbstractUser):
     def has_reddit_auth(self):
         """Check if user has valid Reddit authentication"""
         return bool(self.reddit_access_token and self.reddit_refresh_token)
+
+    @property
+    def is_reddit_token_expired(self):
+        """Check if Reddit access token is expired"""
+        if not self.reddit_token_expires_at:
+            return True
+        return timezone.now() >= self.reddit_token_expires_at
+
+    @property
+    def needs_reddit_token_refresh(self):
+        """Check if Reddit token needs refresh (5 minutes before expiry)"""
+        if not self.reddit_token_expires_at:
+            return True
+        # Refresh 5 minutes before expiration
+        buffer_time = timedelta(minutes=5)
+        return timezone.now() >= (self.reddit_token_expires_at - buffer_time)
+
+    def refresh_reddit_token(self):
+        """Refresh Reddit access token using refresh token"""
+        from django.conf import settings
+
+        if not self.reddit_refresh_token:
+            raise ValueError("No refresh token available")
+
+        REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
+
+        auth = (
+            settings.REDDIT_CLIENT_ID,
+            settings.REDDIT_CLIENT_SECRET
+        )
+
+        data = {
+            'grant_type': 'refresh_token',
+            'refresh_token': self.reddit_refresh_token
+        }
+
+        headers = {
+            'User-Agent': 'Savvitic/1.0'
+        }
+
+        try:
+            response = requests.post(
+                REDDIT_TOKEN_URL,
+                auth=auth,
+                data=data,
+                headers=headers,
+                timeout=10
+            )
+            response.raise_for_status()
+            token_data = response.json()
+
+            access_token = token_data.get('access_token')
+            expires_in = token_data.get('expires_in', 3600)
+
+            if not access_token:
+                raise ValueError("No access token in response")
+
+            # Update user's Reddit tokens
+            self.reddit_access_token = access_token
+            self.reddit_token_expires_at = timezone.now() + timedelta(seconds=expires_in)
+            self.save(update_fields=['reddit_access_token', 'reddit_token_expires_at'])
+
+            return {
+                'access_token': access_token,
+                'expires_in': expires_in,
+                'expires_at': self.reddit_token_expires_at
+            }
+
+        except requests.exceptions.RequestException as e:
+            raise ValueError(f"Failed to refresh Reddit token: {str(e)}")
 
 
 class OAuthState(models.Model):
