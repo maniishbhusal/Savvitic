@@ -76,12 +76,11 @@ Savvitic is a search engine for Reddit saved posts. It allows users to organize,
    - Use consistent naming conventions (snake_case for Python, camelCase for TypeScript)
 
 7. **Logging & Monitoring**
+   - Use `logging` module (never `print()` statements)
    - Log critical operations: authentication, OAuth callbacks, token refreshes
-   - Use structured logging (JSON format for production)
-   - Include request IDs for tracing user journeys
-   - Log performance metrics (API response times, database query counts)
-   - Never log sensitive data (passwords, tokens, personal info)
-   - Use appropriate log levels (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+   - Use appropriate log levels: INFO (success), WARNING (expected failures), ERROR (unexpected failures)
+   - Include context in logs: `extra={'user_id': user.id}` but never log sensitive data
+   - Use `exc_info=True` for exception logging
 
 8. **Database & Data Integrity**
    - Use database constraints (unique, not null, foreign keys)
@@ -93,56 +92,23 @@ Savvitic is a search engine for Reddit saved posts. It allows users to organize,
 
 ## Development Commands
 
-### Backend (Django)
-
+### Backend
 ```bash
 cd backend
-
-# Environment setup
-python -m venv .venv
-# Activate: .venv\Scripts\activate (Windows) or source .venv/bin/activate (Unix)
-pip install -r requirements.txt
-
-# Development server (default: http://127.0.0.1:8000)
-python manage.py runserver
-
-# Database migrations
-python manage.py makemigrations
-python manage.py migrate
-
-# Create superuser for admin panel
-python manage.py createsuperuser
-
-# Access admin panel at: http://127.0.0.1:8000/admin/
-# API documentation at: http://127.0.0.1:8000/api/docs/
-
-# Code formatting/linting
-ruff check .
-ruff format .
+python manage.py runserver          # Start dev server (http://127.0.0.1:8000)
+python manage.py makemigrations     # Create migrations
+python manage.py migrate            # Apply migrations
+python -m pytest                    # Run all tests
+python -m pytest authentication/    # Run specific app tests
+ruff check . && ruff format .       # Lint and format
 ```
 
-### Frontend (React + Vite)
-
+### Frontend
 ```bash
 cd frontend
-
-# Install dependencies
-npm install
-
-# Development server (http://localhost:8080)
-npm run dev
-
-# Production build
-npm run build
-
-# Development build (for testing)
-npm run build:dev
-
-# Preview production build
-npm run preview
-
-# Linting
-npm run lint
+npm run dev                         # Start dev server (http://localhost:8080)
+npm run build                       # Production build
+npm run lint                        # Lint code
 ```
 
 ## Architecture & Key Patterns
@@ -341,44 +307,24 @@ The app requests these Reddit API scopes:
 
 ## Production Readiness Checklist
 
-### Before Deploying New Features
-
 **Code Quality:**
-- [ ] All functions have docstrings/JSDoc comments
-- [ ] Complex logic includes inline comments explaining "why"
-- [ ] No console.log or print statements (use proper logging)
-- [ ] No hardcoded values (use environment variables or constants)
-- [ ] No commented-out code blocks
-- [ ] All TypeScript errors resolved (no `@ts-ignore` unless documented)
+- [ ] No `print()` or `console.log` (use proper logging)
+- [ ] All error responses include structured error codes
+- [ ] Functions have docstrings/JSDoc comments
 
 **Security:**
-- [ ] User inputs are validated and sanitized
-- [ ] SQL injection prevention (parameterized queries)
-- [ ] XSS prevention (proper escaping in templates/components)
-- [ ] CSRF tokens enabled for state-changing operations
-- [ ] Rate limiting implemented on public endpoints
-- [ ] Secrets stored in environment variables (never in code)
-- [ ] No sensitive data in logs (tokens, passwords, email addresses)
+- [ ] User inputs validated and sanitized
+- [ ] Secrets in environment variables (never in code)
+- [ ] No sensitive data in logs
 
 **Testing:**
-- [ ] Unit tests written for business logic
-- [ ] Integration tests for API endpoints
-- [ ] Authentication flow tested end-to-end
-- [ ] Error handling tested (network failures, invalid inputs)
-- [ ] Edge cases covered (null values, empty arrays, expired tokens)
+- [ ] Tests written for new features
+- [ ] All tests passing (`pytest`)
+- [ ] Edge cases covered (null values, expired tokens, API failures)
 
 **Performance:**
-- [ ] Database queries optimized (use Django Debug Toolbar to check)
+- [ ] Database queries optimized (avoid N+1 queries)
 - [ ] Pagination implemented for list endpoints
-- [ ] Frontend bundle size is reasonable (< 500KB gzipped)
-- [ ] Images optimized and lazy loaded
-- [ ] API response times < 500ms for most endpoints
-
-**Observability:**
-- [ ] Critical operations logged with context
-- [ ] Error tracking configured (Sentry, Rollbar, etc.)
-- [ ] Performance monitoring enabled (APM)
-- [ ] User analytics events implemented
 
 ## Authentication & Security Patterns
 
@@ -507,34 +453,66 @@ export const MyComponent = ({ userId }: MyComponentProps) => {
 7. **Don't hardcode Reddit API limits** - Reddit has rate limits (60 requests/minute), implement exponential backoff
 8. **Don't block the main thread** - Use async operations for I/O (database, API calls)
 
-## Testing Strategy
+## Testing
 
-### Backend Tests
+### Backend Testing (pytest + pytest-django)
 
-**Location:** `backend/authentication/tests.py` and app-specific test files
+**Test Stack:**
+- `pytest` - Testing framework
+- `pytest-django` - Django integration for pytest
+- `pytest-mock` - Mocking for API calls
+- `freezegun` - Time manipulation for date/time testing
 
-```bash
-# Run all tests
-cd backend
-python manage.py test
-
-# Run specific test file
-python manage.py test authentication.tests
-
-# Run with coverage
-coverage run --source='.' manage.py test
-coverage report
+**Test Structure:**
+```
+backend/
+├── conftest.py                          # Shared fixtures
+├── pytest.ini                           # Pytest configuration
+└── authentication/
+    ├── test_authentication.py           # JWT auth, logout, token blacklisting
+    ├── test_reddit_oauth.py             # OAuth flow, CSRF protection
+    └── test_reddit_token_refresh.py     # Token refresh logic
 ```
 
-### Frontend Tests
+**Common Fixtures (conftest.py):**
+- `api_client` - Unauthenticated API client
+- `user` - Basic user without Reddit auth
+- `user_with_reddit` - User with Reddit tokens
+- `authenticated_client` - API client with JWT auth
+- `mock_reddit_api` - Mocked Reddit API responses
+
+**Writing Tests:**
+```python
+import pytest
+
+@pytest.mark.django_db
+class TestMyFeature:
+    def test_something(self, authenticated_client, user):
+        """Test description"""
+        response = authenticated_client.get('/api/endpoint/')
+        assert response.status_code == 200
+
+    def test_with_mock(self, mocker):
+        """Test with mocked external API"""
+        mock_response = mocker.Mock()
+        mock_response.json.return_value = {'data': 'test'}
+        mocker.patch('requests.get', return_value=mock_response)
+```
+
+**Running Tests:**
+```bash
+cd backend
+python -m pytest                    # Run all tests
+python -m pytest authentication/    # Run app tests
+python -m pytest -v                 # Verbose output
+python -m pytest -k "test_name"     # Run specific test
+```
+
+**Coverage:** 51 tests covering authentication flows, OAuth security, token management
+
+### Frontend Testing
 
 **TODO: Set up Jest + React Testing Library**
-
-```bash
-cd frontend
-npm run test
-npm run test:coverage
-```
 
 ## Production Deployment Considerations
 
@@ -549,4 +527,8 @@ npm run test:coverage
 9. **Rate Limiting** - Configure Django RateLimiting or use Nginx
 10. **Caching** - Set up Redis for session storage and caching
 
-- use context7 to check up-to-date docs when needed for implementing new libraries or frameworks, or adding features using them.
+## Notes
+
+- Use context7 to check up-to-date docs when needed for implementing new libraries or frameworks
+- All authentication code is fully tested (51 tests) - check `backend/authentication/test_*.py` for examples
+- When adding new features, write tests following the existing patterns in `conftest.py`
