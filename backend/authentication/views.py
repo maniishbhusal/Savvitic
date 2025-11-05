@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView as BaseTokenRefreshView
 from django.contrib.auth import get_user_model
 from .serializers import UserSerializer
 from .models import OAuthState
@@ -147,10 +148,13 @@ class RedditCallbackView(APIView):
             refresh = RefreshToken.for_user(user)
             jwt_access_token = str(refresh.access_token)
             jwt_refresh_token = str(refresh)
-            
-            # Redirect to frontend with tokens
+
+            # Calculate JWT token expiration time (timestamp in seconds)
+            access_token_expires_at = int((timezone.now() + settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME']).timestamp())
+
+            # Redirect to frontend with tokens and expiration time
             return redirect(
-                f"{frontend_url}/auth/callback?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}"
+                f"{frontend_url}/auth/callback?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}&expires_at={access_token_expires_at}"
             )
             
         except requests.exceptions.RequestException as e:
@@ -274,3 +278,21 @@ class RedditTokenStatusView(APIView):
             'expires_at': user.reddit_token_expires_at,
             'is_expired': user.is_reddit_token_expired
         })
+
+
+class CustomTokenRefreshView(BaseTokenRefreshView):
+    """
+    Custom JWT token refresh view that includes expiration time in response
+    """
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+
+        # If refresh was successful, add expiration time
+        if response.status_code == 200:
+            # Calculate expiration time for the new access token
+            access_token_expires_at = int(
+                (timezone.now() + settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME']).timestamp()
+            )
+            response.data['expires_at'] = access_token_expires_at
+
+        return response

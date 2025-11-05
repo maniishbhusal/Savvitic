@@ -12,6 +12,7 @@ const AuthCallback = () => {
     const handleCallback = async () => {
       const accessToken = searchParams.get('access_token');
       const refreshToken = searchParams.get('refresh_token');
+      const expiresAtParam = searchParams.get('expires_at');
       const error = searchParams.get('error');
 
       if (error) {
@@ -21,7 +22,9 @@ const AuthCallback = () => {
       }
 
       if (accessToken && refreshToken) {
-        await setTokens(accessToken, refreshToken);
+        // Parse expiration time from URL param (timestamp in seconds)
+        const expiresAt = expiresAtParam ? parseInt(expiresAtParam, 10) : undefined;
+        await setTokens(accessToken, refreshToken, expiresAt);
         navigate('/dashboard');
       } else {
         navigate('/?error=missing_tokens');

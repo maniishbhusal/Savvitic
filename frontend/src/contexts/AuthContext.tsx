@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
+import api, { refreshTokenIfNeeded } from '@/lib/api';
+import { setTokens as storeTokens, clearTokens, hasValidTokens } from '@/lib/auth';
 
 interface User {
   username: string;
@@ -14,7 +15,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: () => void;
   logout: () => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  setTokens: (accessToken: string, refreshToken: string, expiresAt?: number) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -27,21 +28,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAuthenticated = !!user;
 
   // Fetch user profile on mount if tokens exist
+  // Proactively refresh token if it's expired or expiring soon
   useEffect(() => {
     const initAuth = async () => {
-      const accessToken = localStorage.getItem('access_token');
-      
-      if (accessToken) {
-        try {
-          const response = await api.get('/auth/profile/');
-          setUser(response.data);
-        } catch (error) {
-          console.error('Failed to fetch user profile:', error);
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-        }
+      // Check if user has tokens
+      if (!hasValidTokens()) {
+        setIsLoading(false);
+        return;
       }
-      
+
+      try {
+        // Proactively refresh token if needed (expired or < 5 min remaining)
+        await refreshTokenIfNeeded();
+
+        // Fetch user profile
+        const response = await api.get('/auth/profile/');
+        setUser(response.data);
+      } catch (error) {
+        console.error('Failed to initialize auth:', error);
+        clearTokens();
+      }
+
       setIsLoading(false);
     };
 
@@ -62,9 +69,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const setTokens = async (accessToken: string, refreshToken: string) => {
-    localStorage.setItem('access_token', accessToken);
-    localStorage.setItem('refresh_token', refreshToken);
+  const setTokens = async (accessToken: string, refreshToken: string, expiresAt?: number) => {
+    // Calculate expiration if not provided (default: 60 minutes from now)
+    const tokenExpiresAt = expiresAt || Math.floor(Date.now() / 1000) + (60 * 60);
+
+    // Store tokens with expiration time
+    storeTokens(accessToken, refreshToken, tokenExpiresAt);
 
     try {
       const response = await api.get('/auth/profile/');
@@ -75,8 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
+    clearTokens();
     setUser(null);
     navigate('/');
   };

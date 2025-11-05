@@ -1,4 +1,11 @@
 import axios from 'axios';
+import {
+  setTokens,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  needsTokenRefresh
+} from './auth';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
@@ -28,7 +35,7 @@ const addRefreshSubscriber = (callback: (token: string) => void) => {
 // Request interceptor to add auth token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('access_token');
+    const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -63,7 +70,7 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const refreshToken = localStorage.getItem('refresh_token');
+        const refreshToken = getRefreshToken();
         if (!refreshToken) {
           throw new Error('No refresh token available');
         }
@@ -73,12 +80,15 @@ api.interceptors.response.use(
           { refresh: refreshToken }
         );
 
-        const { access, refresh } = response.data;
-        localStorage.setItem('access_token', access);
+        const { access, refresh, expires_at } = response.data;
 
-        // Save new refresh token (token rotation)
-        if (refresh) {
-          localStorage.setItem('refresh_token', refresh);
+        // Store new tokens with expiration time
+        if (expires_at) {
+          setTokens(access, refresh || refreshToken, expires_at);
+        } else {
+          // Fallback if backend doesn't provide expires_at (calculate it)
+          const expiresAt = Math.floor(Date.now() / 1000) + (60 * 60); // 60 minutes
+          setTokens(access, refresh || refreshToken, expiresAt);
         }
 
         // Update authorization header for original request
@@ -100,8 +110,7 @@ api.interceptors.response.use(
         refreshSubscribers = [];
 
         // Refresh failed, logout user
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
+        clearTokens();
         window.location.href = '/';
 
         return Promise.reject(refreshError);
@@ -111,5 +120,61 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/**
+ * Proactively refresh access token if it's expired or expiring soon
+ * This should be called on app mount or before making important requests
+ * @returns Promise that resolves to true if token was refreshed, false otherwise
+ */
+export const refreshTokenIfNeeded = async (): Promise<boolean> => {
+  // Check if token needs refresh (expired or within 5-min buffer)
+  if (!needsTokenRefresh()) {
+    return false;
+  }
+
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    clearTokens();
+    return false;
+  }
+
+  // If already refreshing, wait for it to complete
+  if (isRefreshing) {
+    return new Promise((resolve) => {
+      addRefreshSubscriber(() => resolve(true));
+    });
+  }
+
+  isRefreshing = true;
+
+  try {
+    const response = await axios.post(
+      `${API_BASE_URL}/token/refresh/`,
+      { refresh: refreshToken }
+    );
+
+    const { access, refresh, expires_at } = response.data;
+
+    // Store new tokens with expiration time
+    if (expires_at) {
+      setTokens(access, refresh || refreshToken, expires_at);
+    } else {
+      // Fallback if backend doesn't provide expires_at
+      const expiresAt = Math.floor(Date.now() / 1000) + (60 * 60); // 60 minutes
+      setTokens(access, refresh || refreshToken, expiresAt);
+    }
+
+    // Notify subscribers
+    onTokenRefreshed(access);
+
+    isRefreshing = false;
+    return true;
+  } catch (error) {
+    isRefreshing = false;
+    refreshSubscribers = [];
+    clearTokens();
+    return false;
+  }
+};
 
 export default api;

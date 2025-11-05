@@ -1,8 +1,8 @@
 from django.contrib import admin
 from django.urls import path, include
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from authentication.views import CustomTokenRefreshView
 
 urlpatterns = [
     # Admin URL
@@ -16,6 +16,6 @@ urlpatterns = [
     # Authentication
     path('api/auth/', include('authentication.urls')),
 
-    # JWT Token Refresh
-    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    # JWT Token Refresh (custom view that includes expiration time)
+    path('api/token/refresh/', CustomTokenRefreshView.as_view(), name='token_refresh'),
 ]
