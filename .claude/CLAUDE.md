@@ -9,10 +9,11 @@ This file provides guidance to Claude Code when working with this repository.
 **Product:** Search engine for Reddit saved posts with tagging, categorization, and reminders.
 
 **Tech Stack:**
-- Backend: Django 5.2.7 + DRF + JWT (SimpleJWT)
+- Backend: Django 5.2.7 + DRF + JWT (SimpleJWT) + Celery + Redis
 - Frontend: React 18 + TypeScript + Vite + shadcn/ui
 - Auth: Reddit OAuth 2.0
 - DB: SQLite (dev), PostgreSQL (prod)
+- Subscriptions: FREE (100 posts, 1 reminder) / PREMIUM (unlimited)
 
 ## Code Standards
 
@@ -56,8 +57,9 @@ cd backend
 python manage.py runserver          # Dev server (http://127.0.0.1:8000)
 python manage.py makemigrations     # Create migrations
 python manage.py migrate            # Apply migrations
-python -m pytest                    # Run all tests (51 tests)
-python -m pytest authentication/    # Run app tests
+python -m pytest                    # Run all tests (92 tests: 51 auth + 41 subscriptions)
+python -m pytest authentication/    # Run auth tests (51 tests)
+python -m pytest subscriptions/     # Run subscription tests (41 tests)
 ruff check . && ruff format .       # Lint and format
 ```
 
@@ -94,6 +96,31 @@ Located: `backend/authentication/models.py`
 
 **Methods:** `refresh_reddit_token()`
 
+**Relationship:** OneToOne with `UserSubscription` (auto-created via signal)
+
+### Subscription System
+Located: `backend/subscriptions/models.py`
+
+**Tiers:**
+- FREE: 100 posts, 1 reminder
+- PREMIUM: Unlimited (posts_limit=-1, reminders_limit=-1)
+
+**Key Methods:**
+- `can_import_more_posts(count=1)` - Check if user can import
+- `can_create_reminder()` - Check if user can create reminder
+- `increment_posts_count(count=1)` - Track post imports
+- `increment_reminders_count()` / `decrement_reminders_count()` - Track reminders
+- `get_usage_percentage()` - Usage stats for frontend
+- `upgrade_to_premium()` / `downgrade_to_free()` - Tier management
+
+**Decorators:** Use `@require_posts_limit` and `@require_reminders_limit` on views to enforce limits
+
+**API Endpoints:**
+- `GET /api/subscriptions/usage/` - Current usage stats
+- `GET /api/subscriptions/me/` - Subscription details
+
+**Auto-Creation:** UserSubscription automatically created when User is created (via signal)
+
 ### Frontend Architecture
 
 **Files:**
@@ -108,14 +135,25 @@ Located: `backend/authentication/models.py`
 ### Backend (pytest + pytest-django)
 
 **Test Files:**
+
+Authentication (51 tests):
 - `test_authentication.py` - JWT auth, logout, token blacklisting (14 tests)
 - `test_reddit_oauth.py` - OAuth flow, CSRF protection (17 tests)
 - `test_reddit_token_refresh.py` - Token refresh logic (20 tests)
 
+Subscriptions (41 tests):
+- `test_models.py` - Model logic, tier limits, usage tracking (18 tests)
+- `test_api.py` - API endpoints, limit enforcement (13 tests)
+- `test_signals.py` - Auto-creation of subscriptions (3 tests)
+- `test_decorators.py` - Decorator limit checks (7 tests)
+
 **Common Fixtures (conftest.py):**
 - `api_client`, `authenticated_client` - API clients
-- `user`, `user_with_reddit`, `user_with_expired_reddit_token` - User fixtures
+- `user` - User with auto-created FREE subscription
+- `user_with_reddit`, `user_with_expired_reddit_token` - User fixtures
 - `mock_reddit_api` - Mocked Reddit responses
+
+**Important:** All users have auto-created subscriptions via signal. In tests, use `user.subscription` to access/modify subscription instead of creating new ones.
 
 **Example Test:**
 ```python
@@ -131,12 +169,40 @@ class TestMyFeature:
 
 **Run Tests:**
 ```bash
-python -m pytest                    # All tests (51 tests, ~49s)
+python -m pytest                    # All tests (92 tests)
 python -m pytest -v                 # Verbose
 python -m pytest -k "test_name"     # Specific test
+python -m pytest subscriptions/     # Only subscription tests (41 tests)
 ```
 
 ## Key Patterns
+
+### Enforcing Subscription Limits
+
+**Use decorators on view methods:**
+```python
+from subscriptions.decorators import require_posts_limit, require_reminders_limit
+
+class ImportPostsView(APIView):
+    @require_posts_limit
+    def post(self, request):
+        # Import logic here - decorator checks limits first
+        request.user.subscription.increment_posts_count(count=imported_count)
+        return Response(data)
+
+class CreateReminderView(APIView):
+    @require_reminders_limit
+    def post(self, request):
+        # Create reminder - decorator checks limits first
+        request.user.subscription.increment_reminders_count()
+        return Response(data)
+```
+
+**Or check manually:**
+```python
+if not request.user.subscription.can_import_more_posts(count=batch_size):
+    raise UsageLimitExceeded(limit_type='posts')
+```
 
 ### Building Reddit API Features
 

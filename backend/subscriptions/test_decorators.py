@@ -13,11 +13,10 @@ class TestRequirePostsLimitDecorator:
 
     def test_allows_execution_when_within_limit(self, user):
         """Test decorator allows execution when user is within limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=50,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 50
+        subscription.posts_limit = 100
+        subscription.save()
 
         @require_posts_limit
         def my_view(request):
@@ -31,11 +30,10 @@ class TestRequirePostsLimitDecorator:
 
     def test_raises_exception_when_at_limit(self, user):
         """Test decorator raises exception when user is at limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=100,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 100
+        subscription.posts_limit = 100
+        subscription.save()
 
         @require_posts_limit
         def my_view(request):
@@ -51,12 +49,11 @@ class TestRequirePostsLimitDecorator:
 
     def test_allows_premium_user(self, user):
         """Test decorator allows PREMIUM users."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_count=10000,
-            posts_limit=-1
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_count = 10000
+        subscription.posts_limit = -1
+        subscription.save()
 
         @require_posts_limit
         def my_view(request):
@@ -68,10 +65,13 @@ class TestRequirePostsLimitDecorator:
         result = my_view(request)
         assert result == "Success"
 
-    def test_raises_exception_when_no_subscription(self, user):
-        """Test decorator raises exception when user has no subscription."""
-        # Delete the auto-created subscription
-        UserSubscription.objects.filter(user=user).delete()
+    def test_raises_exception_when_over_limit(self, user):
+        """Test decorator raises exception when user exceeds limit."""
+        # Set subscription over limit
+        subscription = user.subscription
+        subscription.posts_count = 101
+        subscription.posts_limit = 100
+        subscription.save()
 
         @require_posts_limit
         def my_view(request):
@@ -90,11 +90,10 @@ class TestRequireRemindersLimitDecorator:
 
     def test_allows_execution_when_within_limit(self, user):
         """Test decorator allows execution when user is within limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=0,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 0
+        subscription.reminders_limit = 1
+        subscription.save()
 
         @require_reminders_limit
         def my_view(request):
@@ -108,11 +107,10 @@ class TestRequireRemindersLimitDecorator:
 
     def test_raises_exception_when_at_limit(self, user):
         """Test decorator raises exception when user is at limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=1,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 1
+        subscription.reminders_limit = 1
+        subscription.save()
 
         @require_reminders_limit
         def my_view(request):
@@ -128,12 +126,11 @@ class TestRequireRemindersLimitDecorator:
 
     def test_allows_premium_user(self, user):
         """Test decorator allows PREMIUM users."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            reminders_count=100,
-            reminders_limit=-1
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.reminders_count = 100
+        subscription.reminders_limit = -1
+        subscription.save()
 
         @require_reminders_limit
         def my_view(request):
@@ -145,10 +142,13 @@ class TestRequireRemindersLimitDecorator:
         result = my_view(request)
         assert result == "Success"
 
-    def test_raises_exception_when_no_subscription(self, user):
-        """Test decorator raises exception when user has no subscription."""
-        # Delete the auto-created subscription
-        UserSubscription.objects.filter(user=user).delete()
+    def test_raises_exception_when_over_limit(self, user):
+        """Test decorator raises exception when user exceeds limit."""
+        # Set subscription over limit
+        subscription = user.subscription
+        subscription.reminders_count = 2
+        subscription.reminders_limit = 1
+        subscription.save()
 
         @require_reminders_limit
         def my_view(request):

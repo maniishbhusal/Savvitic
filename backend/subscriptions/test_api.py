@@ -3,7 +3,6 @@
 import pytest
 from django.urls import reverse
 from rest_framework import status
-from subscriptions.models import UserSubscription
 
 
 @pytest.mark.django_db
@@ -12,14 +11,13 @@ class TestUsageStatsAPI:
 
     def test_get_usage_stats_authenticated(self, api_client, user):
         """Test getting usage stats for authenticated user."""
-        # Create subscription
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=50,
-            posts_limit=100,
-            reminders_count=0,
-            reminders_limit=1
-        )
+        # Update auto-created subscription
+        subscription = user.subscription
+        subscription.posts_count = 50
+        subscription.posts_limit = 100
+        subscription.reminders_count = 0
+        subscription.reminders_limit = 1
+        subscription.save()
 
         # Authenticate
         api_client.force_authenticate(user=user)
@@ -43,14 +41,13 @@ class TestUsageStatsAPI:
 
     def test_get_usage_stats_premium_user(self, api_client, user):
         """Test getting usage stats for PREMIUM user."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_count=500,
-            posts_limit=-1,
-            reminders_count=10,
-            reminders_limit=-1
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_count = 500
+        subscription.posts_limit = -1
+        subscription.reminders_count = 10
+        subscription.reminders_limit = -1
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 
@@ -75,13 +72,12 @@ class TestUsageStatsAPI:
 
     def test_get_usage_stats_at_limit(self, api_client, user):
         """Test usage stats when user is at limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=100,
-            posts_limit=100,
-            reminders_count=1,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.posts_count = 100
+        subscription.posts_limit = 100
+        subscription.reminders_count = 1
+        subscription.reminders_limit = 1
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 
@@ -103,12 +99,11 @@ class TestSubscriptionDetailAPI:
 
     def test_get_subscription_details(self, api_client, user):
         """Test getting subscription details."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='FREE',
-            posts_count=25,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.tier = 'FREE'
+        subscription.posts_count = 25
+        subscription.posts_limit = 100
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 
@@ -138,11 +133,10 @@ class TestLimitEnforcement:
 
     def test_free_user_at_posts_limit(self, api_client, user):
         """Test that FREE user at limit cannot import."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=100,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 100
+        subscription.posts_limit = 100
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 
@@ -154,11 +148,10 @@ class TestLimitEnforcement:
 
     def test_free_user_at_reminders_limit(self, api_client, user):
         """Test that FREE user at reminder limit cannot create more."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=1,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 1
+        subscription.reminders_limit = 1
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 
@@ -170,14 +163,13 @@ class TestLimitEnforcement:
 
     def test_premium_user_unlimited_access(self, api_client, user):
         """Test that PREMIUM user has unlimited access."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_count=10000,
-            posts_limit=-1,
-            reminders_count=100,
-            reminders_limit=-1
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_count = 10000
+        subscription.posts_limit = -1
+        subscription.reminders_count = 100
+        subscription.reminders_limit = -1
+        subscription.save()
 
         api_client.force_authenticate(user=user)
 

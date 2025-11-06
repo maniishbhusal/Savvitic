@@ -2,7 +2,6 @@
 
 import pytest
 from django.contrib.auth import get_user_model
-from subscriptions.models import UserSubscription
 
 User = get_user_model()
 
@@ -13,7 +12,7 @@ class TestUserSubscription:
 
     def test_create_subscription_with_defaults(self, user):
         """Test creating subscription with default values."""
-        subscription = UserSubscription.objects.create(user=user)
+        subscription = user.subscription
 
         assert subscription.tier == 'FREE'
         assert subscription.posts_limit == 100
@@ -24,84 +23,76 @@ class TestUserSubscription:
 
     def test_can_import_more_posts_free_tier_within_limit(self, user):
         """Test FREE tier user can import when within limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=50,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 50
+        subscription.posts_limit = 100
+        subscription.save()
 
         assert subscription.can_import_more_posts() is True
         assert subscription.can_import_more_posts(count=50) is True
 
     def test_can_import_more_posts_free_tier_at_limit(self, user):
         """Test FREE tier user cannot import when at limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=100,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 100
+        subscription.posts_limit = 100
+        subscription.save()
 
         assert subscription.can_import_more_posts() is False
 
     def test_can_import_more_posts_free_tier_over_limit(self, user):
         """Test FREE tier user cannot import when over limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=99,
-            posts_limit=100
-        )
+        subscription = user.subscription
+        subscription.posts_count = 99
+        subscription.posts_limit = 100
+        subscription.save()
 
         assert subscription.can_import_more_posts(count=2) is False
 
     def test_can_import_more_posts_premium_tier(self, user):
         """Test PREMIUM tier user can always import."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_limit=-1,
-            posts_count=1000
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_limit = -1
+        subscription.posts_count = 1000
+        subscription.save()
 
         assert subscription.can_import_more_posts() is True
         assert subscription.can_import_more_posts(count=1000) is True
 
     def test_can_create_reminder_free_tier_within_limit(self, user):
         """Test FREE tier user can create reminder when within limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=0,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 0
+        subscription.reminders_limit = 1
+        subscription.save()
 
         assert subscription.can_create_reminder() is True
 
     def test_can_create_reminder_free_tier_at_limit(self, user):
         """Test FREE tier user cannot create reminder when at limit."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=1,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 1
+        subscription.reminders_limit = 1
+        subscription.save()
 
         assert subscription.can_create_reminder() is False
 
     def test_can_create_reminder_premium_tier(self, user):
         """Test PREMIUM tier user can always create reminders."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            reminders_limit=-1,
-            reminders_count=100
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.reminders_limit = -1
+        subscription.reminders_count = 100
+        subscription.save()
 
         assert subscription.can_create_reminder() is True
 
     def test_increment_posts_count(self, user):
         """Test incrementing posts count."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=0
-        )
+        subscription = user.subscription
+        subscription.posts_count = 0
+        subscription.save()
 
         subscription.increment_posts_count()
         assert subscription.posts_count == 1
@@ -111,43 +102,39 @@ class TestUserSubscription:
 
     def test_increment_reminders_count(self, user):
         """Test incrementing reminders count."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=0
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 0
+        subscription.save()
 
         subscription.increment_reminders_count()
         assert subscription.reminders_count == 1
 
     def test_decrement_reminders_count(self, user):
         """Test decrementing reminders count."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=3
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 3
+        subscription.save()
 
         subscription.decrement_reminders_count()
         assert subscription.reminders_count == 2
 
     def test_decrement_reminders_count_at_zero(self, user):
         """Test decrementing reminders count doesn't go negative."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            reminders_count=0
-        )
+        subscription = user.subscription
+        subscription.reminders_count = 0
+        subscription.save()
 
         subscription.decrement_reminders_count()
         assert subscription.reminders_count == 0
 
     def test_get_usage_percentage_free_tier(self, user):
         """Test usage percentage calculation for FREE tier."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            posts_count=75,
-            posts_limit=100,
-            reminders_count=1,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.posts_count = 75
+        subscription.posts_limit = 100
+        subscription.reminders_count = 1
+        subscription.reminders_limit = 1
+        subscription.save()
 
         stats = subscription.get_usage_percentage()
 
@@ -157,14 +144,13 @@ class TestUserSubscription:
 
     def test_get_usage_percentage_premium_tier(self, user):
         """Test usage percentage calculation for PREMIUM tier."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_count=500,
-            posts_limit=-1,
-            reminders_count=10,
-            reminders_limit=-1
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_count = 500
+        subscription.posts_limit = -1
+        subscription.reminders_count = 10
+        subscription.reminders_limit = -1
+        subscription.save()
 
         stats = subscription.get_usage_percentage()
 
@@ -174,12 +160,11 @@ class TestUserSubscription:
 
     def test_upgrade_to_premium(self, user):
         """Test upgrading user to PREMIUM tier."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='FREE',
-            posts_limit=100,
-            reminders_limit=1
-        )
+        subscription = user.subscription
+        subscription.tier = 'FREE'
+        subscription.posts_limit = 100
+        subscription.reminders_limit = 1
+        subscription.save()
 
         subscription.upgrade_to_premium()
 
@@ -190,13 +175,12 @@ class TestUserSubscription:
 
     def test_downgrade_to_free(self, user):
         """Test downgrading user to FREE tier."""
-        subscription = UserSubscription.objects.create(
-            user=user,
-            tier='PREMIUM',
-            posts_limit=-1,
-            reminders_limit=-1,
-            dodo_subscription_id='sub_123'
-        )
+        subscription = user.subscription
+        subscription.tier = 'PREMIUM'
+        subscription.posts_limit = -1
+        subscription.reminders_limit = -1
+        subscription.dodo_subscription_id = 'sub_123'
+        subscription.save()
 
         subscription.downgrade_to_free()
 
@@ -209,6 +193,6 @@ class TestUserSubscription:
 
     def test_str_representation(self, user):
         """Test string representation of subscription."""
-        subscription = UserSubscription.objects.create(user=user)
+        subscription = user.subscription
 
         assert str(subscription) == f"{user.username} - FREE"

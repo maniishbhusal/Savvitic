@@ -12,25 +12,29 @@ ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]
 CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:8080').split(',')
 CORS_ALLOW_CREDENTIALS = True
 
-# Django Debug Toolbar
-INSTALLED_APPS += [
-    'debug_toolbar',
-]
+# Django Debug Toolbar (only when not running tests)
+import sys
+TESTING = 'pytest' in sys.modules or 'test' in sys.argv
 
-MIDDLEWARE += [
-    'debug_toolbar.middleware.DebugToolbarMiddleware',
-]
+if not TESTING:
+    INSTALLED_APPS += [
+        'debug_toolbar',
+    ]
 
-# Internal IPs for Debug Toolbar
-INTERNAL_IPS = [
-    '127.0.0.1',
-    'localhost',
-]
+    MIDDLEWARE += [
+        'debug_toolbar.middleware.DebugToolbarMiddleware',
+    ]
 
-# Debug Toolbar Configuration
-DEBUG_TOOLBAR_CONFIG = {
-    'SHOW_TOOLBAR_CALLBACK': lambda request: DEBUG,
-}
+    # Internal IPs for Debug Toolbar
+    INTERNAL_IPS = [
+        '127.0.0.1',
+        'localhost',
+    ]
+
+    # Debug Toolbar Configuration
+    DEBUG_TOOLBAR_CONFIG = {
+        'SHOW_TOOLBAR_CALLBACK': lambda request: DEBUG,
+    }
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
