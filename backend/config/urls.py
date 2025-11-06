@@ -19,6 +19,9 @@ urlpatterns = [
 
     # JWT Token Refresh (custom view that includes expiration time)
     path('api/token/refresh/', CustomTokenRefreshView.as_view(), name='token_refresh'),
+
+    # Subscriptions
+    path('api/subscriptions/', include('subscriptions.urls')),
 ]
 
 # Django Debug Toolbar (development only)

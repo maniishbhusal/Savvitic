@@ -1,0 +1,230 @@
+"""Tests for subscriptions API endpoints."""
+
+import pytest
+from django.urls import reverse
+from rest_framework import status
+from subscriptions.models import UserSubscription
+
+
+@pytest.mark.django_db
+class TestUsageStatsAPI:
+    """Test cases for usage statistics API endpoint."""
+
+    def test_get_usage_stats_authenticated(self, api_client, user):
+        """Test getting usage stats for authenticated user."""
+        # Create subscription
+        subscription = UserSubscription.objects.create(
+            user=user,
+            posts_count=50,
+            posts_limit=100,
+            reminders_count=0,
+            reminders_limit=1
+        )
+
+        # Authenticate
+        api_client.force_authenticate(user=user)
+
+        # Get usage stats
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+
+        assert data['tier'] == 'FREE'
+        assert data['posts_used'] == 50
+        assert data['posts_limit'] == 100
+        assert data['reminders_used'] == 0
+        assert data['reminders_limit'] == 1
+        assert data['posts_percentage'] == 50.0
+        assert data['is_premium'] is False
+        assert data['can_import_more'] is True
+        assert data['can_create_reminder'] is True
+
+    def test_get_usage_stats_premium_user(self, api_client, user):
+        """Test getting usage stats for PREMIUM user."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            tier='PREMIUM',
+            posts_count=500,
+            posts_limit=-1,
+            reminders_count=10,
+            reminders_limit=-1
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+
+        assert data['tier'] == 'PREMIUM'
+        assert data['is_premium'] is True
+        assert data['posts_percentage'] == 0
+        assert data['can_import_more'] is True
+        assert data['can_create_reminder'] is True
+
+    def test_get_usage_stats_unauthenticated(self, api_client):
+        """Test that unauthenticated requests are rejected."""
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_get_usage_stats_at_limit(self, api_client, user):
+        """Test usage stats when user is at limit."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            posts_count=100,
+            posts_limit=100,
+            reminders_count=1,
+            reminders_limit=1
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+
+        assert data['posts_percentage'] == 100.0
+        assert data['reminders_percentage'] == 100.0
+        assert data['can_import_more'] is False
+        assert data['can_create_reminder'] is False
+
+
+@pytest.mark.django_db
+class TestSubscriptionDetailAPI:
+    """Test cases for subscription detail API endpoint."""
+
+    def test_get_subscription_details(self, api_client, user):
+        """Test getting subscription details."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            tier='FREE',
+            posts_count=25,
+            posts_limit=100
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:subscription-detail')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+
+        assert data['tier'] == 'FREE'
+        assert data['posts_limit'] == 100
+        assert data['posts_count'] == 25
+        assert data['subscription_status'] == 'ACTIVE'
+        assert 'usage_stats' in data
+
+    def test_get_subscription_details_unauthenticated(self, api_client):
+        """Test that unauthenticated requests are rejected."""
+        url = reverse('subscriptions:subscription-detail')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+class TestLimitEnforcement:
+    """Test cases for usage limit enforcement."""
+
+    def test_free_user_at_posts_limit(self, api_client, user):
+        """Test that FREE user at limit cannot import."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            posts_count=100,
+            posts_limit=100
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        data = response.json()
+        assert data['can_import_more'] is False
+
+    def test_free_user_at_reminders_limit(self, api_client, user):
+        """Test that FREE user at reminder limit cannot create more."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            reminders_count=1,
+            reminders_limit=1
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        data = response.json()
+        assert data['can_create_reminder'] is False
+
+    def test_premium_user_unlimited_access(self, api_client, user):
+        """Test that PREMIUM user has unlimited access."""
+        subscription = UserSubscription.objects.create(
+            user=user,
+            tier='PREMIUM',
+            posts_count=10000,
+            posts_limit=-1,
+            reminders_count=100,
+            reminders_limit=-1
+        )
+
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:usage-stats')
+        response = api_client.get(url)
+
+        data = response.json()
+        assert data['can_import_more'] is True
+        assert data['can_create_reminder'] is True
+
+
+@pytest.mark.django_db
+class TestPlaceholderEndpoints:
+    """Test cases for Phase 6 placeholder endpoints."""
+
+    def test_create_checkout_returns_not_implemented(self, api_client, user):
+        """Test that create-checkout endpoint returns 501."""
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:create-checkout')
+        response = api_client.post(url)
+
+        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+        assert 'Phase 6' in response.json()['message']
+
+    def test_cancel_subscription_returns_not_implemented(self, api_client, user):
+        """Test that cancel endpoint returns 501."""
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:cancel')
+        response = api_client.post(url)
+
+        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+
+    def test_billing_portal_returns_not_implemented(self, api_client, user):
+        """Test that billing-portal endpoint returns 501."""
+        api_client.force_authenticate(user=user)
+
+        url = reverse('subscriptions:billing-portal')
+        response = api_client.get(url)
+
+        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+
+    def test_webhook_endpoint_no_auth_required(self, api_client):
+        """Test that webhook endpoint doesn't require authentication."""
+        url = reverse('subscriptions:webhook')
+        response = api_client.post(url)
+
+        # Should return 501 (not implemented) not 401 (unauthorized)
+        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED

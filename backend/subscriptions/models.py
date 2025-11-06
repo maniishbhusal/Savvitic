@@ -1,0 +1,224 @@
+"""
+Subscription models for Savvitic.
+
+Manages user subscription tiers (FREE/PREMIUM) and usage limits.
+"""
+
+import logging
+from django.db import models
+from django.conf import settings
+from django.core.validators import MinValueValidator
+
+logger = logging.getLogger(__name__)
+
+
+class UserSubscription(models.Model):
+    """
+    User subscription model managing tier limits and usage tracking.
+
+    FREE tier: 100 posts, 1 reminder
+    PREMIUM tier: Unlimited posts and reminders
+    """
+
+    TIER_CHOICES = [
+        ('FREE', 'Free'),
+        ('PREMIUM', 'Premium'),
+    ]
+
+    STATUS_CHOICES = [
+        ('ACTIVE', 'Active'),
+        ('CANCELLED', 'Cancelled'),
+        ('EXPIRED', 'Expired'),
+        ('PAST_DUE', 'Past Due'),
+    ]
+
+    # User relationship
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='subscription'
+    )
+
+    # Tier and limits
+    tier = models.CharField(
+        max_length=10,
+        choices=TIER_CHOICES,
+        default='FREE'
+    )
+    posts_limit = models.IntegerField(
+        default=100,
+        validators=[MinValueValidator(0)],
+        help_text="Maximum number of posts allowed (-1 for unlimited)"
+    )
+    reminders_limit = models.IntegerField(
+        default=1,
+        validators=[MinValueValidator(0)],
+        help_text="Maximum number of active reminders allowed (-1 for unlimited)"
+    )
+
+    # Usage tracking
+    posts_count = models.IntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Current number of posts imported"
+    )
+    reminders_count = models.IntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Current number of active reminders"
+    )
+
+    # DodoPayments integration
+    dodo_customer_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="DodoPayments customer ID"
+    )
+    dodo_subscription_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="DodoPayments subscription ID"
+    )
+    subscription_status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='ACTIVE'
+    )
+
+    # Subscription period
+    current_period_start = models.DateTimeField(blank=True, null=True)
+    current_period_end = models.DateTimeField(blank=True, null=True)
+    cancel_at_period_end = models.BooleanField(default=False)
+
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'user_subscriptions'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user']),
+            models.Index(fields=['tier']),
+            models.Index(fields=['subscription_status']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.tier}"
+
+    def can_import_more_posts(self, count=1):
+        """
+        Check if user can import more posts.
+
+        Args:
+            count: Number of posts to import (default: 1)
+
+        Returns:
+            bool: True if user has capacity, False otherwise
+        """
+        if self.tier == 'PREMIUM':
+            return True
+
+        if self.posts_limit == -1:
+            return True
+
+        return (self.posts_count + count) <= self.posts_limit
+
+    def can_create_reminder(self):
+        """
+        Check if user can create more reminders.
+
+        Returns:
+            bool: True if user has capacity, False otherwise
+        """
+        if self.tier == 'PREMIUM':
+            return True
+
+        if self.reminders_limit == -1:
+            return True
+
+        return self.reminders_count < self.reminders_limit
+
+    def increment_posts_count(self, count=1):
+        """
+        Increment the posts count.
+
+        Args:
+            count: Number of posts to add (default: 1)
+        """
+        self.posts_count += count
+        self.save(update_fields=['posts_count', 'updated_at'])
+        logger.info(
+            f"User {self.user.id} posts count incremented to {self.posts_count}",
+            extra={'user_id': self.user.id, 'posts_count': self.posts_count}
+        )
+
+    def increment_reminders_count(self):
+        """Increment the reminders count."""
+        self.reminders_count += 1
+        self.save(update_fields=['reminders_count', 'updated_at'])
+        logger.info(
+            f"User {self.user.id} reminders count incremented to {self.reminders_count}",
+            extra={'user_id': self.user.id, 'reminders_count': self.reminders_count}
+        )
+
+    def decrement_reminders_count(self):
+        """Decrement the reminders count."""
+        if self.reminders_count > 0:
+            self.reminders_count -= 1
+            self.save(update_fields=['reminders_count', 'updated_at'])
+            logger.info(
+                f"User {self.user.id} reminders count decremented to {self.reminders_count}",
+                extra={'user_id': self.user.id, 'reminders_count': self.reminders_count}
+            )
+
+    def get_usage_percentage(self):
+        """
+        Get usage percentage for posts.
+
+        Returns:
+            dict: Usage statistics with percentages
+        """
+        if self.tier == 'PREMIUM' or self.posts_limit == -1:
+            posts_percentage = 0
+        else:
+            posts_percentage = (self.posts_count / self.posts_limit * 100) if self.posts_limit > 0 else 0
+
+        if self.tier == 'PREMIUM' or self.reminders_limit == -1:
+            reminders_percentage = 0
+        else:
+            reminders_percentage = (self.reminders_count / self.reminders_limit * 100) if self.reminders_limit > 0 else 0
+
+        return {
+            'posts_percentage': round(posts_percentage, 1),
+            'reminders_percentage': round(reminders_percentage, 1),
+            'is_premium': self.tier == 'PREMIUM',
+        }
+
+    def upgrade_to_premium(self):
+        """Upgrade user to PREMIUM tier with unlimited limits."""
+        self.tier = 'PREMIUM'
+        self.posts_limit = -1  # Unlimited
+        self.reminders_limit = -1  # Unlimited
+        self.subscription_status = 'ACTIVE'
+        self.save()
+        logger.info(
+            f"User {self.user.id} upgraded to PREMIUM",
+            extra={'user_id': self.user.id, 'tier': 'PREMIUM'}
+        )
+
+    def downgrade_to_free(self):
+        """Downgrade user to FREE tier with standard limits."""
+        self.tier = 'FREE'
+        self.posts_limit = 100
+        self.reminders_limit = 1
+        self.subscription_status = 'ACTIVE'
+        self.dodo_subscription_id = None
+        self.cancel_at_period_end = False
+        self.save()
+        logger.info(
+            f"User {self.user.id} downgraded to FREE",
+            extra={'user_id': self.user.id, 'tier': 'FREE'}
+        )
