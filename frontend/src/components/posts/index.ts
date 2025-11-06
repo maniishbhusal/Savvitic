@@ -12,3 +12,8 @@ export {
   DashboardContent,
   type ViewMode,
 } from './DashboardLayout';
+export {
+  PostsSidebar,
+  PostsSidebarCompact,
+  type SidebarFilters,
+} from './Sidebar';

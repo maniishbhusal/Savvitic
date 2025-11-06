@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { LogOut, BookMarked, AlertCircle, Loader2 } from 'lucide-react';
-import { DashboardLayout, WelcomeModal, ViewMode } from '@/components/posts';
+import {
+  DashboardLayout,
+  WelcomeModal,
+  ViewMode,
+  PostsSidebar,
+  SidebarFilters,
+} from '@/components/posts';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -13,39 +19,25 @@ const Dashboard = () => {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [filters, setFilters] = useState<SidebarFilters>({});
 
   const { hasPosts, isLoading: isCheckingPosts } = useHasPosts();
-  const { data: posts, isLoading, error } = usePosts({ search: searchQuery });
 
-  // Sidebar content (filters will be added in Phase 3.2.5)
+  // Combine search and filters for the posts query
+  const postsFilters = {
+    search: searchQuery || undefined,
+    subreddit: filters.subreddit,
+    post_type: filters.postType,
+  };
+
+  const { data: posts, isLoading, error } = usePosts(postsFilters);
+
+  // Sidebar with filters
   const sidebar = (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-lg font-semibold mb-3">Filters</h3>
-        <div className="space-y-2">
-          <Button variant="secondary" className="w-full justify-start">
-            <BookMarked className="w-4 h-4 mr-2" />
-            All Posts
-            {!isLoading && posts && (
-              <span className="ml-auto text-xs text-muted-foreground">
-                {posts.count}
-              </span>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      <div className="pt-4 border-t">
-        <p className="text-xs text-muted-foreground">
-          More filters coming soon:
-        </p>
-        <ul className="text-xs text-muted-foreground mt-2 space-y-1 ml-4">
-          <li>• By Subreddit</li>
-          <li>• By Post Type</li>
-          <li>• By Tags</li>
-        </ul>
-      </div>
-    </div>
+    <PostsSidebar
+      filters={filters}
+      onFilterChange={setFilters}
+    />
   );
 
   // Custom header actions

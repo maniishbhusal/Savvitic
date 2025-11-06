@@ -301,15 +301,23 @@
     - Desktop sidebar with fixed width (256px-288px)
 
 #### 3.2.5 Create Sidebar Filters
-- [ ] Create `components/posts/Sidebar.tsx`:
+- [x] Create `components/posts/Sidebar.tsx`:
   - Sections:
-    - "All Bookmarks" (count)
-    - "Unsorted" (no tags, count)
-    - "By Subreddit" (collapsible list, top 10)
-    - "By Tag" (created in Phase 4)
-    - "Downloads" (images/videos - Phase 8)
-  - Active state styling
-  - Click to filter posts
+    - "All Bookmarks" (count) ✅
+    - "Unsorted" (no tags, count) ✅ (disabled until Phase 4)
+    - "By Subreddit" (collapsible list, top 10) ✅
+    - "By Post Type" (text, link, image, video, gallery) ✅
+    - "By Tag" (created in Phase 4) ✅ (placeholder)
+    - "Downloads" (images/videos - Phase 8) ✅ (placeholder)
+  - Active state styling ✅
+  - Click to filter posts ✅
+  - Collapsible sections with ChevronRight/Down icons ✅
+  - Loading skeletons for subreddits ✅
+  - Post counts for each filter ✅
+  - Clear filters button ✅
+  - Disabled state for upcoming features ✅
+  - Scrollable area for long lists ✅
+  - `PostsSidebarCompact` variant ✅
 
 #### 3.2.6 Create Posts Display Components
 - [ ] Create `components/posts/PostCard.tsx`:
