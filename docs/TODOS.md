@@ -259,27 +259,46 @@
   - Cache invalidation strategies
 
 #### 3.2.2 Create Welcome Modal
-- [ ] Create `components/posts/WelcomeModal.tsx`:
+- [x] Create `components/posts/WelcomeModal.tsx`:
   - Show on first login (check if `posts_count === 0`)
   - Headline: "Import Your Reddit Saves"
   - Show estimated time based on Reddit API
   - Button: "Start Import"
   - On click: Call `triggerImport()`, close modal, show ImportProgress
+  - Key features display (Import, Search & Filter, Organize with Tags)
+  - Subscription limit handling
+  - Error handling with alerts
+  - `useWelcomeModal()` hook for programmatic control
 
 #### 3.2.3 Create Import Progress UI
-- [ ] Create `components/posts/ImportProgress.tsx`:
+- [x] Create `components/posts/ImportProgress.tsx`:
   - Progress bar with percentage
   - Status text: "Importing... 450/1,250 posts"
-  - Estimated time remaining
-  - Real-time updates: Poll `getImportStatus()` every 3 seconds
+  - Estimated time remaining (formatted: 2m 30s, 1h 15m, etc.)
+  - Real-time updates: Poll `getImportStatus()` every 3 seconds (configurable)
   - Show success message on completion
-  - Handle errors gracefully
+  - Handle errors gracefully (API errors, import failures)
+  - Auto-stops polling when complete/failed
+  - Info note for long imports (>100 posts)
+  - `ImportProgressCompact` variant for inline display
+  - Support for both card and non-card layouts
 
 #### 3.2.4 Create Dashboard Layout
-- [ ] Create `components/posts/DashboardLayout.tsx`:
+- [x] Create `components/posts/DashboardLayout.tsx`:
   - Two-column: Sidebar (filters) + Main content (posts)
   - Header: Search bar + View toggle + Usage indicator
   - Responsive: Collapsible sidebar on mobile
+  - Mobile sidebar as Sheet (drawer) with Menu button
+  - Grid/List view toggle
+  - Usage indicator in sidebar (desktop) and header (mobile)
+  - Standalone DashboardHeader and DashboardContent components
+  - Full TypeScript support with proper props
+  - **Bonus Features:**
+    - Custom header actions slot
+    - Configurable search behavior
+    - Accessible ARIA labels
+    - Smooth mobile transitions
+    - Desktop sidebar with fixed width (256px-288px)
 
 #### 3.2.5 Create Sidebar Filters
 - [ ] Create `components/posts/Sidebar.tsx`:

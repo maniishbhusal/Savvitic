@@ -85,8 +85,9 @@ export const useImportStatus = (enabled = true, refetchInterval?: number) => {
     queryKey: postsKeys.importStatus(),
     queryFn: getImportStatus,
     staleTime: 0, // Always fetch fresh data
-    refetchInterval: (data) => {
+    refetchInterval: (query) => {
       // Auto-poll every 5 seconds if import is in progress
+      const data = query.state.data;
       if (data?.status === 'IN_PROGRESS' || data?.status === 'PENDING') {
         return refetchInterval || 5000;
       }
