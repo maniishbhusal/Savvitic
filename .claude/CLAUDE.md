@@ -345,6 +345,87 @@ export const MyComponent = ({ userId }: { userId: string }) => {
 };
 ```
 
+### Using Posts Hooks in Frontend
+
+**Fetching posts with filters:**
+```typescript
+import { usePosts } from '@/hooks/usePosts';
+
+const PostsPage = () => {
+  const { data, isLoading, error } = usePosts({
+    subreddit: 'reactjs',
+    post_type: 'link',
+    page: 1
+  });
+
+  if (isLoading) return <div>Loading posts...</div>;
+  if (error) return <div>Error: {error.message}</div>;
+
+  return (
+    <div>
+      {data?.results.map(post => (
+        <PostCard key={post.id} post={post} />
+      ))}
+    </div>
+  );
+};
+```
+
+**Importing posts with progress tracking:**
+```typescript
+import { useImportPosts, useImportStatus } from '@/hooks/usePosts';
+
+const ImportButton = () => {
+  const importMutation = useImportPosts();
+  const { data: importStatus } = useImportStatus(
+    importMutation.isSuccess, // Enable polling after import starts
+    5000 // Poll every 5 seconds
+  );
+
+  const handleImport = () => {
+    importMutation.mutate();
+  };
+
+  return (
+    <div>
+      <button onClick={handleImport} disabled={importMutation.isPending}>
+        Import Reddit Saves
+      </button>
+      {importStatus?.status === 'IN_PROGRESS' && (
+        <ProgressBar
+          percentage={importStatus.progress_percentage}
+          processed={importStatus.processed_items}
+          total={importStatus.total_items}
+        />
+      )}
+    </div>
+  );
+};
+```
+
+**Updating post notes:**
+```typescript
+import { useUpdatePostNotes } from '@/hooks/usePosts';
+
+const PostDetail = ({ postId }: { postId: number }) => {
+  const updateNotes = useUpdatePostNotes();
+  const [notes, setNotes] = useState('');
+
+  const handleSave = () => {
+    updateNotes.mutate({ postId, notes });
+  };
+
+  return (
+    <div>
+      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <button onClick={handleSave} disabled={updateNotes.isPending}>
+        Save Notes
+      </button>
+    </div>
+  );
+};
+```
+
 ## Environment Variables
 
 ### Backend (.env)

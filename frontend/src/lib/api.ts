@@ -225,4 +225,145 @@ export const getSubscriptionDetails = async (): Promise<SubscriptionDetails> => 
   return response.data;
 };
 
+// =====================
+// Posts API
+// =====================
+
+export type PostType = 'text' | 'link' | 'image' | 'video' | 'gallery';
+export type ImportStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+
+export interface SavedPost {
+  id: number;
+  reddit_post_id: string;
+  title: string;
+  content: string;
+  author: string;
+  subreddit: string;
+  post_type: PostType;
+  url: string;
+  thumbnail: string | null;
+  score: number;
+  num_comments: number;
+  reddit_created_at: string;
+  saved_at: string;
+  notes: string;
+  is_deleted: boolean;
+  deleted_at: string | null;
+}
+
+// Detail view - type alias instead of empty interface
+export type SavedPostDetail = SavedPost;
+
+export interface ImportJob {
+  id: number;
+  user: number;
+  status: ImportStatus;
+  total_items: number;
+  processed_items: number;
+  failed_items: number;
+  started_at: string | null;
+  completed_at: string | null;
+  error_message: string | null;
+  estimated_time_remaining: number | null;
+  progress_percentage: number;
+  is_complete: boolean;
+  created_at: string;
+}
+
+export interface PostsListResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: SavedPost[];
+}
+
+export interface ImportPostsResponse {
+  job_id: number;
+  task_id: string;
+  message: string;
+}
+
+export interface PostsFilters {
+  subreddit?: string;
+  post_type?: PostType;
+  search?: string;
+  page?: number;
+}
+
+/**
+ * Get paginated list of saved posts with optional filters
+ */
+export const getPosts = async (filters?: PostsFilters): Promise<PostsListResponse> => {
+  const params = new URLSearchParams();
+
+  if (filters?.subreddit) params.append('subreddit', filters.subreddit);
+  if (filters?.post_type) params.append('post_type', filters.post_type);
+  if (filters?.search) params.append('search', filters.search);
+  if (filters?.page) params.append('page', filters.page.toString());
+
+  const response = await api.get(`/posts/?${params.toString()}`);
+  return response.data;
+};
+
+/**
+ * Get single post details
+ */
+export const getPostById = async (postId: number): Promise<SavedPostDetail> => {
+  const response = await api.get(`/posts/${postId}/`);
+  return response.data;
+};
+
+/**
+ * Update post notes
+ */
+export const updatePostNotes = async (
+  postId: number,
+  notes: string
+): Promise<SavedPostDetail> => {
+  const response = await api.patch(`/posts/${postId}/`, { notes });
+  return response.data;
+};
+
+/**
+ * Soft delete a post
+ */
+export const deletePost = async (postId: number): Promise<void> => {
+  await api.delete(`/posts/${postId}/`);
+};
+
+/**
+ * Search posts by title/content
+ */
+export const searchPosts = async (query: string): Promise<PostsListResponse> => {
+  const response = await api.get(`/posts/search/?q=${encodeURIComponent(query)}`);
+  return response.data;
+};
+
+/**
+ * Trigger import of Reddit saved posts
+ */
+export const importRedditPosts = async (): Promise<ImportPostsResponse> => {
+  const response = await api.post('/posts/import/');
+  return response.data;
+};
+
+/**
+ * Get latest import job status
+ */
+export const getImportStatus = async (): Promise<ImportJob> => {
+  const response = await api.get('/posts/import/status/');
+  return response.data;
+};
+
+/**
+ * Get list of unique subreddits from user's saved posts
+ * This is derived client-side from posts data
+ */
+export const getSubreddits = async (): Promise<string[]> => {
+  const response = await api.get('/posts/?page_size=1000'); // Get all posts
+  const posts: SavedPost[] = response.data.results;
+  const subreddits = Array.from(new Set(posts.map(post => post.subreddit)));
+  return subreddits.sort();
+};
+
 export default api;

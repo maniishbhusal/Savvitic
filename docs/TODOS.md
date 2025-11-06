@@ -244,7 +244,7 @@
 ### 3.2 Frontend: Posts Dashboard
 
 #### 3.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getPosts(page, filters)` - List posts
   - `getPost(id)` - Get single post
   - `updatePost(id, data)` - Update notes
@@ -252,6 +252,11 @@
   - `searchPosts(query, filters)` - Search
   - `triggerImport()` - Start import
   - `getImportStatus()` - Poll import progress
+- [x] Create `hooks/usePosts.ts`:
+  - React Query hooks for all posts operations
+  - Auto-polling for import status
+  - Optimistic updates for mutations
+  - Cache invalidation strategies
 
 #### 3.2.2 Create Welcome Modal
 - [ ] Create `components/posts/WelcomeModal.tsx`:
