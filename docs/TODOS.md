@@ -148,9 +148,9 @@
 ### 3.1 Backend: Posts App
 
 #### 3.1.1 Create App & Models
-- [ ] Create app: `python manage.py startapp posts`
-- [ ] Add `posts` to `INSTALLED_APPS`
-- [ ] Create models in `posts/models.py`:
+- [x] Create app: `python manage.py startapp posts`
+- [x] Add `posts` to `INSTALLED_APPS`
+- [x] Create models in `posts/models.py`:
   - `SavedPost` model:
     - Fields: `user`, `reddit_post_id` (unique, indexed), `title` (TextField for full-text search), `content`, `author`, `subreddit` (indexed), `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `last_synced_at`, `notes`, `is_deleted`, `deleted_at`
     - Indexes: `[user, -saved_at]`, `[user, subreddit]`, full-text on title+content (PostgreSQL)
@@ -159,11 +159,11 @@
     - Fields: `user`, `status` (PENDING/IN_PROGRESS/COMPLETED/FAILED), `total_items`, `processed_items`, `failed_items`, `started_at`, `completed_at`, `error_message`, `estimated_time_remaining`
     - Properties: `progress_percentage`, `is_complete`
     - Status choices: `STATUS_CHOICES`
-- [ ] Create migrations and apply
-- [ ] Register in admin
+- [x] Create migrations and apply
+- [x] Register in admin
 
 #### 3.1.2 Reddit API Client Utility
-- [ ] Create `posts/reddit_client.py`:
+- [x] Create `posts/reddit_client.py`:
   - Class `RedditAPIClient`:
     - Method: `fetch_saved_posts(user, limit=100)` - Fetch paginated saves
     - Method: `get_post_details(post_id)` - Get single post
@@ -173,7 +173,7 @@
   - Helper: `parse_reddit_post_data(reddit_json)` - Extract relevant fields
 
 #### 3.1.3 Celery Task for Import
-- [ ] Create `posts/tasks.py`:
+- [x] Create `posts/tasks.py`:
   - Task: `import_reddit_saves_task(user_id, import_job_id)`
     - Check usage limit via `UserSubscription.can_import_more_posts()`
     - If limit reached, fail gracefully with message
@@ -189,13 +189,13 @@
     - Text-only: Don't download images, store URLs only
 
 #### 3.1.4 Create Serializers
-- [ ] Create `posts/serializers.py`:
+- [x] Create `posts/serializers.py`:
   - `SavedPostSerializer` (list view - minimal fields)
   - `SavedPostDetailSerializer` (detail view - all fields + tags)
   - `ImportJobSerializer`
 
 #### 3.1.5 Create API Endpoints
-- [ ] Create `posts/views.py`:
+- [x] Create `posts/views.py`:
   - `GET /api/posts/` - List posts (paginated, 20 per page)
     - Query params: `subreddit`, `post_type`, `search` (full-text), `tag`
     - Use `select_related('user')` and `prefetch_related('tags')`
@@ -206,40 +206,40 @@
     - PostgreSQL: Use `SearchVector` and `SearchQuery`
     - Search in title + content
   - `POST /api/posts/import/` - Trigger import
-    - Check limit via decorator: `@require_posts_limit`
+    - Check limit via subscription check
     - Create ImportJob record
     - Trigger Celery task: `import_reddit_saves_task.delay(user.id, job.id)`
     - Return job ID and estimated time
   - `GET /api/posts/import/status/` - Get latest import job status
     - Return progress percentage, status, estimated time
-- [ ] Create `posts/urls.py`
-- [ ] Include in main `config/urls.py`
+- [x] Create `posts/urls.py`
+- [x] Include in main `config/urls.py`
 
 #### 3.1.6 Tests
-- [ ] Create `posts/test_models.py`:
+- [x] Create `posts/test_models.py`:
   - Test SavedPost creation
   - Test ImportJob progress calculation
-- [ ] Create `posts/test_reddit_client.py`:
+- [x] Create `posts/test_reddit_client.py`:
   - Mock Reddit API responses
   - Test fetch_saved_posts
   - Test rate limiting
   - Test error handling
-- [ ] Create `posts/test_tasks.py`:
+- [x] Create `posts/test_tasks.py`:
   - Mock Reddit API
   - Test import task success flow
   - Test limit enforcement (FREE tier: stops at 100)
   - Test progress tracking
   - Test error handling
-- [ ] Create `posts/test_api.py`:
+- [x] Create `posts/test_api.py`:
   - Test list endpoint (pagination, filters)
   - Test search endpoint
   - Test import trigger
   - Test import status
   - Test update notes
   - Test soft delete
-- [ ] Run tests: `python -m pytest posts/`
+- [x] Run tests: `python -m pytest posts/`
 
-**Target:** 30+ tests passing (Total: 45+ tests)
+**Status:** ✅ All 63 tests passing (13 model tests, 24 Reddit client tests, 11 task tests, 15 API tests)
 
 ### 3.2 Frontend: Posts Dashboard
 
