@@ -108,36 +108,38 @@
 - [x] Create `subscriptions/test_api.py`: 13 tests (API endpoints)
 - [x] Create `subscriptions/test_signals.py`: 3 tests (signal handlers)
 - [x] Create `subscriptions/test_decorators.py`: 7 tests (decorators)
-- [ ] Fix tests to use auto-created subscriptions (minor fix needed)
+- [x] Fix tests to use auto-created subscriptions
 
-**Status:** 41 tests created, 3 passing (signal tests work correctly)
-**Note:** Tests need minor update to work with auto-created subscriptions from signals
+**Status:** ✅ All 41 tests passing
 
 ### 2.2 Frontend: Usage Display
 
 #### 2.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getUsageStats()` - Fetch current usage
+  - `getSubscriptionDetails()` - Fetch subscription details
+  - TypeScript interfaces for `UsageStats` and `SubscriptionDetails`
 
 #### 2.2.2 Create Usage Components
-- [ ] Create `components/subscriptions/UsageIndicator.tsx`:
+- [x] Create `components/subscriptions/UsageIndicator.tsx`:
   - Progress bar: "75/100 posts used"
   - Color coding: green (<70%), yellow (70-90%), red (>90%)
   - Premium badge if unlimited
-- [ ] Create `components/subscriptions/UpgradePrompt.tsx`:
+- [x] Create `components/subscriptions/UpgradePrompt.tsx`:
   - CTA button "Upgrade to Premium"
   - Highlight unlimited features
-- [ ] Create `components/subscriptions/LimitReachedModal.tsx`:
+- [x] Create `components/subscriptions/LimitReachedModal.tsx`:
   - Block actions when limit reached
   - Show upgrade options
 
 #### 2.2.3 Integrate in Dashboard
-- [ ] Update `pages/Dashboard.tsx`:
-  - Add UsageIndicator to sidebar/header
-  - Fetch usage stats on mount
-  - Cache with React Query (5-min stale time)
+- [x] Update `pages/Dashboard.tsx`:
+  - Add UsageIndicator to sidebar
+  - Add UpgradePrompt to sidebar
+  - Fetch usage stats on mount with React Query
+  - Cache with 5-min stale time
 
-**Checkpoint:** ✅ API returns usage stats, Frontend displays progress bar
+**Checkpoint:** ✅ API returns usage stats, Frontend displays progress bar with real-time limits
 
 ---
 
