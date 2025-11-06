@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { LogOut, BookMarked, AlertCircle, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { LogOut, AlertCircle, Loader2 } from 'lucide-react';
 import {
   DashboardLayout,
   WelcomeModal,
@@ -13,6 +12,10 @@ import {
   PostsGrid,
   PostsList,
   PostDetail,
+  SearchBar,
+  SearchResults,
+  NoPostsEmptyState,
+  NoSearchResultsEmptyState,
 } from '@/components/posts';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
 import { useQueryClient } from '@tanstack/react-query';
@@ -91,12 +94,17 @@ const Dashboard = () => {
 
       <DashboardLayout
         sidebar={sidebar}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         showUsageIndicator={true}
         headerActions={headerActions}
+        searchSlot={
+          <SearchBar
+            value={searchQuery}
+            onSearch={setSearchQuery}
+            placeholder="Search posts..."
+          />
+        }
       >
         {/* Loading State */}
         {isLoading && (
@@ -118,56 +126,36 @@ const Dashboard = () => {
 
         {/* Empty State - No Posts Yet */}
         {!isLoading && !error && !hasPosts && (
-          <Card className="border-dashed">
-            <CardHeader className="text-center pb-4">
-              <div className="mx-auto w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                <BookMarked className="w-6 h-6 text-muted-foreground" />
-              </div>
-              <CardTitle>No posts yet</CardTitle>
-              <CardDescription>
-                Import your Reddit saved posts to get started
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-center">
-              <p className="text-sm text-muted-foreground mb-4">
-                The Welcome Modal will guide you through importing your first posts.
-                If you closed it, refresh the page to see it again.
-              </p>
-            </CardContent>
-          </Card>
+          <NoPostsEmptyState />
         )}
 
         {/* Empty Search Results */}
         {!isLoading && !error && hasPosts && posts?.count === 0 && searchQuery && (
-          <Card className="border-dashed">
-            <CardHeader className="text-center">
-              <CardTitle>No results found</CardTitle>
-              <CardDescription>
-                Try adjusting your search query: "{searchQuery}"
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-center">
-              <Button
-                variant="outline"
-                onClick={() => setSearchQuery('')}
-              >
-                Clear search
-              </Button>
-            </CardContent>
-          </Card>
+          <NoSearchResultsEmptyState
+            query={searchQuery}
+            onClear={() => setSearchQuery('')}
+          />
         )}
 
         {/* Posts Display */}
         {!isLoading && !error && posts && posts.count > 0 && (
           <div>
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold">
-                {searchQuery ? 'Search Results' : 'Your Saved Posts'}
-              </h2>
-              <p className="text-muted-foreground">
-                {posts.count} {posts.count === 1 ? 'post' : 'posts'} found
-              </p>
-            </div>
+            {/* Search Results Header or Default Header */}
+            {searchQuery ? (
+              <SearchResults
+                query={searchQuery}
+                count={posts.count}
+                results={posts.results}
+                onClear={() => setSearchQuery('')}
+              />
+            ) : (
+              <div className="mb-6">
+                <h2 className="text-2xl font-bold">Your Saved Posts</h2>
+                <p className="text-muted-foreground">
+                  {posts.count} {posts.count === 1 ? 'post' : 'posts'} found
+                </p>
+              </div>
+            )}
 
             {/* Grid View */}
             {viewMode === 'grid' && (

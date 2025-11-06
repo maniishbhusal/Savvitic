@@ -13,10 +13,12 @@ interface DashboardLayoutProps {
   sidebar?: ReactNode;
   /** Main content (posts grid/list) */
   children: ReactNode;
-  /** Search query value */
+  /** Search query value (deprecated - use searchSlot instead) */
   searchQuery?: string;
-  /** Search query change handler */
+  /** Search query change handler (deprecated - use searchSlot instead) */
   onSearchChange?: (query: string) => void;
+  /** Custom search component (overrides built-in search) */
+  searchSlot?: ReactNode;
   /** Current view mode */
   viewMode?: ViewMode;
   /** View mode change handler */
@@ -55,6 +57,7 @@ export const DashboardLayout = ({
   children,
   searchQuery = '',
   onSearchChange,
+  searchSlot,
   viewMode = 'grid',
   onViewModeChange,
   showUsageIndicator = true,
@@ -124,7 +127,11 @@ export const DashboardLayout = ({
             )}
 
             {/* Search Bar */}
-            {onSearchChange !== undefined && (
+            {searchSlot ? (
+              <div className="flex-1 max-w-md">
+                {searchSlot}
+              </div>
+            ) : onSearchChange !== undefined ? (
               <div className="flex-1 max-w-md">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -137,7 +144,7 @@ export const DashboardLayout = ({
                   />
                 </div>
               </div>
-            )}
+            ) : null}
 
             {/* Spacer */}
             <div className="flex-1" />

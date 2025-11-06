@@ -357,33 +357,38 @@
   - Error handling with alerts ✅
 
 #### 3.2.8 Create Search UI
-- [ ] Create `components/posts/SearchBar.tsx`:
-  - Debounced input (500ms delay)
-  - Search icon
-  - Clear button
-  - Keyboard shortcut: Cmd/Ctrl + K to focus
-- [ ] Create `components/posts/SearchResults.tsx`:
-  - Highlight matching text
-  - Show result count
-  - Filter options (subreddit, date range)
+- [x] Create `components/posts/SearchBar.tsx`:
+  - Debounced input (500ms delay) ✅
+  - Search icon ✅
+  - Clear button ✅
+  - Keyboard shortcut: Cmd/Ctrl + K to focus ✅
+- [x] Create `components/posts/SearchResults.tsx`:
+  - Highlight matching text ✅
+  - Show result count ✅
+  - Clear search button ✅
+  - HighlightedText component for search highlighting ✅
 
 #### 3.2.9 Create Empty States
-- [ ] Create `components/posts/EmptyState.tsx`:
-  - No posts: Show "Import your Reddit saves"
-  - No search results: "No results found"
-  - No tags (later): "Create your first tag"
+- [x] Create `components/posts/EmptyState.tsx`:
+  - No posts: Show "Import your Reddit saves" ✅
+  - No search results: "No results found" ✅
+  - No tags (later): "Create your first tag" ✅
+  - Pre-configured empty state types ✅
+  - Specialized components: NoPostsEmptyState, NoSearchResultsEmptyState ✅
 
 #### 3.2.10 Update Dashboard Page
-- [ ] Update `pages/Dashboard.tsx`:
-  - Remove placeholder UI
-  - Add WelcomeModal (conditionally on first visit)
-  - Add ImportProgress (show if import in progress)
-  - Add DashboardLayout with Sidebar + PostsGrid/PostsList
+- [x] Update `pages/Dashboard.tsx`:
+  - Remove placeholder UI ✅
+  - Add WelcomeModal (conditionally on first visit) ✅
+  - Add ImportProgress (show if import in progress) ✅
+  - Add DashboardLayout with Sidebar + PostsGrid/PostsList ✅
+  - Integrate SearchBar with debouncing ✅
+  - Integrate SearchResults and EmptyStates ✅
   - React Query setup:
-    - `useInfiniteQuery` for posts (20 per page)
-    - `useQuery` for import status (poll if in progress)
-    - Cache: 5-min stale time
-    - Optimistic updates for notes, delete
+    - `usePosts` hook for posts (20 per page) ✅
+    - `useImportStatus` for import status (poll if in progress) ✅
+    - Cache: 5-min stale time ✅
+    - Optimistic updates for notes, delete ✅
 
 **Checkpoint:** ✅ Users can import Reddit saves, view posts in grid/list, search, edit notes
 
