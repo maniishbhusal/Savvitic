@@ -320,32 +320,41 @@
   - `PostsSidebarCompact` variant ✅
 
 #### 3.2.6 Create Posts Display Components
-- [ ] Create `components/posts/PostCard.tsx`:
-  - Card style (similar to image example)
-  - Show: thumbnail (if exists), title, excerpt (first 150 chars), author, subreddit badge, date, tags (when implemented)
-  - Hover: Show more actions (edit notes, delete, add reminder)
-  - Click: Open PostDetail modal
-- [ ] Create `components/posts/PostsList.tsx`:
-  - Compact table view
-  - Columns: Title, Subreddit, Tags, Date, Actions
-  - Row click: Open PostDetail
-- [ ] Create `components/posts/PostsGrid.tsx`:
-  - CSS Grid layout (3-4 columns desktop, 1-2 mobile)
-  - Map over posts, render PostCard
-  - Infinite scroll (React Query `useInfiniteQuery`)
-- [ ] Create `components/posts/ViewToggle.tsx`:
-  - Switch between Grid and List view
-  - Save preference to localStorage
+- [x] Create `components/posts/PostCard.tsx`:
+  - Card style with thumbnail ✅
+  - Show: thumbnail, title, excerpt (150 chars), author, subreddit, date ✅
+  - Hover: Show actions menu (edit notes, delete, open in Reddit) ✅
+  - Click: Open PostDetail modal ✅
+  - Engagement stats (score, comments) ✅
+  - Notes preview ✅
+  - Post type badge ✅
+  - PostCardSkeleton for loading ✅
+- [x] Create `components/posts/PostsList.tsx`:
+  - Compact table view ✅
+  - Columns: Title, Subreddit, Type, Score, Comments, Saved, Actions ✅
+  - Row click: Open PostDetail ✅
+  - Actions dropdown per row ✅
+  - PostsListSkeleton for loading ✅
+- [x] Create `components/posts/PostsGrid.tsx`:
+  - Responsive CSS Grid layout ✅
+  - 1 column mobile, 2 tablet, 3 desktop, 4 wide desktop ✅
+  - Maps over posts, renders PostCard ✅
+  - PostsGridSkeleton for loading ✅
+  - Infinite scroll (deferred to future enhancement)
+- [x] View Toggle integrated in DashboardLayout ✅
 
 #### 3.2.7 Create Post Detail Modal
-- [ ] Create `components/posts/PostDetail.tsx`:
-  - Full post content
-  - Metadata: author, subreddit, score, comments, date
-  - Link to original Reddit post
-  - Notes section (editable textarea)
-  - Tag manager (Phase 4)
-  - Reminder button (Phase 5)
-  - Delete button (soft delete)
+- [x] Create `components/posts/PostDetail.tsx`:
+  - Full post content with thumbnail ✅
+  - Metadata: author, subreddit, score, comments, dates ✅
+  - Link to original Reddit post (opens in new tab) ✅
+  - Notes section (editable textarea with save) ✅
+  - Character counter for notes (5000 max) ✅
+  - Tag manager (Phase 4 - placeholder)
+  - Reminder button (Phase 5 - disabled)
+  - Delete button with confirmation ✅
+  - Loading states for mutations ✅
+  - Error handling with alerts ✅
 
 #### 3.2.8 Create Search UI
 - [ ] Create `components/posts/SearchBar.tsx`:

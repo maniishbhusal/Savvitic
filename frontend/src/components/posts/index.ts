@@ -17,3 +17,7 @@ export {
   PostsSidebarCompact,
   type SidebarFilters,
 } from './Sidebar';
+export { PostCard, PostCardSkeleton } from './PostCard';
+export { PostsList, PostsListSkeleton } from './PostsList';
+export { PostsGrid, PostsGridSkeleton } from './PostsGrid';
+export { PostDetail } from './PostDetail';

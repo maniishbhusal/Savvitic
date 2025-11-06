@@ -10,9 +10,14 @@ import {
   ViewMode,
   PostsSidebar,
   SidebarFilters,
+  PostsGrid,
+  PostsList,
+  PostDetail,
 } from '@/components/posts';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import type { SavedPost } from '@/lib/api';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -20,8 +25,29 @@ const Dashboard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [filters, setFilters] = useState<SidebarFilters>({});
+  const [selectedPost, setSelectedPost] = useState<SavedPost | null>(null);
 
   const { hasPosts, isLoading: isCheckingPosts } = useHasPosts();
+
+  // Post action handlers
+  const handlePostClick = (post: SavedPost) => {
+    setSelectedPost(post);
+  };
+
+  const handleEditNotes = (post: SavedPost) => {
+    setSelectedPost(post);
+  };
+
+  const handleDelete = (post: SavedPost) => {
+    if (!confirm('Are you sure you want to delete this post?')) return;
+    // Delete will be handled by PostDetail modal
+    setSelectedPost(post);
+  };
+
+  const handleDeleteSuccess = () => {
+    queryClient.invalidateQueries({ queryKey: ['posts'] });
+    toast.success('Post deleted successfully');
+  };
 
   // Combine search and filters for the posts query
   const postsFilters = {
@@ -131,8 +157,8 @@ const Dashboard = () => {
           </Card>
         )}
 
-        {/* Posts Display - Grid View */}
-        {!isLoading && !error && posts && posts.count > 0 && viewMode === 'grid' && (
+        {/* Posts Display */}
+        {!isLoading && !error && posts && posts.count > 0 && (
           <div>
             <div className="mb-6">
               <h2 className="text-2xl font-bold">
@@ -143,36 +169,25 @@ const Dashboard = () => {
               </p>
             </div>
 
-            {/* Temporary Grid Layout (PostCard component will be created in Phase 3.2.6) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {posts.results.map((post) => (
-                <Card key={post.id} className="hover:shadow-lg transition-shadow">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base line-clamp-2">
-                      {post.title}
-                    </CardTitle>
-                    <CardDescription className="flex items-center gap-2">
-                      <span className="text-xs">r/{post.subreddit}</span>
-                      <span className="text-xs">•</span>
-                      <span className="text-xs">{post.author}</span>
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    {post.content && (
-                      <p className="text-sm text-muted-foreground line-clamp-3 mb-3">
-                        {post.content}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span className="px-2 py-1 bg-muted rounded">
-                        {post.post_type}
-                      </span>
-                      <span>↑ {post.score}</span>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            {/* Grid View */}
+            {viewMode === 'grid' && (
+              <PostsGrid
+                posts={posts.results}
+                onPostClick={handlePostClick}
+                onEditNotes={handleEditNotes}
+                onDelete={handleDelete}
+              />
+            )}
+
+            {/* List View */}
+            {viewMode === 'list' && (
+              <PostsList
+                posts={posts.results}
+                onClick={handlePostClick}
+                onEditNotes={handleEditNotes}
+                onDelete={handleDelete}
+              />
+            )}
 
             {/* Pagination Info */}
             {posts.next && (
@@ -181,66 +196,20 @@ const Dashboard = () => {
                   Showing {posts.results.length} of {posts.count} posts
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Pagination will be added in Phase 3.2.6
+                  Load more functionality coming soon
                 </p>
               </div>
             )}
           </div>
         )}
 
-        {/* Posts Display - List View */}
-        {!isLoading && !error && posts && posts.count > 0 && viewMode === 'list' && (
-          <div>
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold">
-                {searchQuery ? 'Search Results' : 'Your Saved Posts'}
-              </h2>
-              <p className="text-muted-foreground">
-                {posts.count} {posts.count === 1 ? 'post' : 'posts'} found
-              </p>
-            </div>
-
-            {/* Temporary List Layout (PostsList component will be created in Phase 3.2.6) */}
-            <div className="space-y-2">
-              {posts.results.map((post) => (
-                <Card key={post.id} className="hover:shadow-md transition-shadow">
-                  <CardHeader className="py-3">
-                    <div className="flex items-start gap-4">
-                      <div className="flex-1">
-                        <CardTitle className="text-base line-clamp-1 mb-1">
-                          {post.title}
-                        </CardTitle>
-                        <CardDescription className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs">r/{post.subreddit}</span>
-                          <span className="text-xs">•</span>
-                          <span className="text-xs">{post.author}</span>
-                          <span className="text-xs">•</span>
-                          <span className="px-1.5 py-0.5 bg-muted rounded text-xs">
-                            {post.post_type}
-                          </span>
-                          <span className="text-xs">•</span>
-                          <span className="text-xs">↑ {post.score}</span>
-                        </CardDescription>
-                      </div>
-                    </div>
-                  </CardHeader>
-                </Card>
-              ))}
-            </div>
-
-            {/* Pagination Info */}
-            {posts.next && (
-              <div className="mt-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Showing {posts.results.length} of {posts.count} posts
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Pagination will be added in Phase 3.2.6
-                </p>
-              </div>
-            )}
-          </div>
-        )}
+        {/* Post Detail Modal */}
+        <PostDetail
+          post={selectedPost}
+          open={!!selectedPost}
+          onClose={() => setSelectedPost(null)}
+          onDeleteSuccess={handleDeleteSuccess}
+        />
       </DashboardLayout>
     </>
   );
