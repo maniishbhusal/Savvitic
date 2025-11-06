@@ -21,36 +21,38 @@
 ## 🚀 PHASE 1: Infrastructure Setup
 
 ### 1.1 Celery + Redis Configuration
-- [ ] Create `backend/config/celery.py`
-- [ ] Update `backend/config/__init__.py` to load Celery
-- [ ] Add Celery and Redis settings to `base.py`
-- [ ] Add logging configuration
-- [ ] Create logs directory
-- [ ] Test Celery: Run debug task
+- [x] Create `backend/config/celery.py`
+- [x] Update `backend/config/__init__.py` to load Celery
+- [x] Add Celery and Redis settings to `base.py`
+- [x] Add logging configuration
+- [x] Create logs directory
+- [x] Test Celery: Run debug task
   ```bash
   # Terminal 1: Start Redis
   redis-server
 
   # Terminal 2: Start Celery worker
   cd backend
-  celery -A config worker --loglevel=info
+  celery -A config worker --loglevel=info --pool=solo  # Use --pool=solo on Windows
 
   # Terminal 3: Test debug task
   python manage.py shell
   >>> from config.celery import debug_task
   >>> debug_task.delay()
   ```
-- [ ] Verify task execution in logs
+- [x] Verify task execution in logs
 
 ### 1.2 Database Optimization Tools
-- [ ] Add `django-debug-toolbar` to requirements.txt
-- [ ] Install: `pip install django-debug-toolbar`
-- [ ] Add to `INSTALLED_APPS` (development only)
-- [ ] Configure middleware and URLs
-- [ ] Create `.env.example` with all required variables
-- [ ] Update `.gitignore` for logs directory
+- [x] Add `django-debug-toolbar` to requirements.txt
+- [x] Install: `pip install django-debug-toolbar`
+- [x] Add to `INSTALLED_APPS` (development only)
+- [x] Configure middleware and URLs
+- [x] Create `.env.example` with all required variables
+- [x] Update `.gitignore` for logs directory
 
 **Checkpoint:** ✅ Celery worker runs successfully, debug task executes
+
+**Note:** Redis installation required - See `backend/SETUP.md` for detailed instructions
 
 ---
 

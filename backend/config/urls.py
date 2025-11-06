@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import path, include
+from django.conf import settings
 
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from authentication.views import CustomTokenRefreshView
@@ -19,3 +20,13 @@ urlpatterns = [
     # JWT Token Refresh (custom view that includes expiration time)
     path('api/token/refresh/', CustomTokenRefreshView.as_view(), name='token_refresh'),
 ]
+
+# Django Debug Toolbar (development only)
+if settings.DEBUG:
+    try:
+        import debug_toolbar
+        urlpatterns = [
+            path('__debug__/', include(debug_toolbar.urls)),
+        ] + urlpatterns
+    except ImportError:
+        pass
