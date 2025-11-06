@@ -177,4 +177,52 @@ export const refreshTokenIfNeeded = async (): Promise<boolean> => {
   }
 };
 
+// =====================
+// Subscription API
+// =====================
+
+export interface UsageStats {
+  tier: 'FREE' | 'PREMIUM';
+  posts_used: number;
+  posts_limit: number;
+  reminders_used: number;
+  reminders_limit: number;
+  posts_percentage: number;
+  reminders_percentage: number;
+  is_premium: boolean;
+  can_import_more: boolean;
+  can_create_reminder: boolean;
+}
+
+export interface SubscriptionDetails {
+  id: number;
+  tier: 'FREE' | 'PREMIUM';
+  posts_limit: number;
+  posts_count: number;
+  reminders_limit: number;
+  reminders_count: number;
+  subscription_status: string;
+  usage_stats: UsageStats;
+  dodo_customer_id: string | null;
+  dodo_subscription_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Get current usage statistics for the authenticated user
+ */
+export const getUsageStats = async (): Promise<UsageStats> => {
+  const response = await api.get('/subscriptions/usage/');
+  return response.data;
+};
+
+/**
+ * Get full subscription details for the authenticated user
+ */
+export const getSubscriptionDetails = async (): Promise<SubscriptionDetails> => {
+  const response = await api.get('/subscriptions/me/');
+  return response.data;
+};
+
 export default api;

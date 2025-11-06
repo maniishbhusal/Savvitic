@@ -2,6 +2,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LogOut, BookMarked, Search, Calendar } from 'lucide-react';
+import { UsageIndicator, UpgradePrompt } from '@/components/subscriptions';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -29,19 +30,22 @@ const Dashboard = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="max-w-6xl mx-auto space-y-8">
-          {/* Welcome Section */}
-          <div className="space-y-2">
-            <h2 className="text-3xl font-bold text-foreground">
-              Your Reddit Saved Posts Dashboard
-            </h2>
-            <p className="text-muted-foreground">
-              Search, organize, and manage all your saved Reddit posts in one place.
-            </p>
-          </div>
+        <div className="max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            {/* Main Content Column */}
+            <div className="lg:col-span-3 space-y-8">
+              {/* Welcome Section */}
+              <div className="space-y-2">
+                <h2 className="text-3xl font-bold text-foreground">
+                  Your Reddit Saved Posts Dashboard
+                </h2>
+                <p className="text-muted-foreground">
+                  Search, organize, and manage all your saved Reddit posts in one place.
+                </p>
+              </div>
 
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Stats Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Total Saved Posts</CardTitle>
@@ -82,29 +86,37 @@ const Dashboard = () => {
             </Card>
           </div>
 
-          {/* Quick Actions */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-              <CardDescription>
-                Get started with managing your Reddit saves
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button className="w-full justify-start" size="lg">
-                <Search className="w-4 h-4 mr-2" />
-                Search Your Saved Posts
-              </Button>
-              <Button className="w-full justify-start" size="lg" variant="outline">
-                <BookMarked className="w-4 h-4 mr-2" />
-                Sync Reddit Saves
-              </Button>
-              <Button className="w-full justify-start" size="lg" variant="outline">
-                <Calendar className="w-4 h-4 mr-2" />
-                Set Up Reminders
-              </Button>
-            </CardContent>
-          </Card>
+              {/* Quick Actions */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Quick Actions</CardTitle>
+                  <CardDescription>
+                    Get started with managing your Reddit saves
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Button className="w-full justify-start" size="lg">
+                    <Search className="w-4 h-4 mr-2" />
+                    Search Your Saved Posts
+                  </Button>
+                  <Button className="w-full justify-start" size="lg" variant="outline">
+                    <BookMarked className="w-4 h-4 mr-2" />
+                    Sync Reddit Saves
+                  </Button>
+                  <Button className="w-full justify-start" size="lg" variant="outline">
+                    <Calendar className="w-4 h-4 mr-2" />
+                    Set Up Reminders
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Sidebar Column */}
+            <div className="lg:col-span-1 space-y-6">
+              <UsageIndicator />
+              <UpgradePrompt />
+            </div>
+          </div>
         </div>
       </main>
     </div>

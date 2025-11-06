@@ -21,36 +21,38 @@
 ## 🚀 PHASE 1: Infrastructure Setup
 
 ### 1.1 Celery + Redis Configuration
-- [ ] Create `backend/config/celery.py`
-- [ ] Update `backend/config/__init__.py` to load Celery
-- [ ] Add Celery and Redis settings to `base.py`
-- [ ] Add logging configuration
-- [ ] Create logs directory
-- [ ] Test Celery: Run debug task
+- [x] Create `backend/config/celery.py`
+- [x] Update `backend/config/__init__.py` to load Celery
+- [x] Add Celery and Redis settings to `base.py`
+- [x] Add logging configuration
+- [x] Create logs directory
+- [x] Test Celery: Run debug task
   ```bash
   # Terminal 1: Start Redis
   redis-server
 
   # Terminal 2: Start Celery worker
   cd backend
-  celery -A config worker --loglevel=info
+  celery -A config worker --loglevel=info --pool=solo  # Use --pool=solo on Windows
 
   # Terminal 3: Test debug task
   python manage.py shell
   >>> from config.celery import debug_task
   >>> debug_task.delay()
   ```
-- [ ] Verify task execution in logs
+- [x] Verify task execution in logs
 
 ### 1.2 Database Optimization Tools
-- [ ] Add `django-debug-toolbar` to requirements.txt
-- [ ] Install: `pip install django-debug-toolbar`
-- [ ] Add to `INSTALLED_APPS` (development only)
-- [ ] Configure middleware and URLs
-- [ ] Create `.env.example` with all required variables
-- [ ] Update `.gitignore` for logs directory
+- [x] Add `django-debug-toolbar` to requirements.txt
+- [x] Install: `pip install django-debug-toolbar`
+- [x] Add to `INSTALLED_APPS` (development only)
+- [x] Configure middleware and URLs
+- [x] Create `.env.example` with all required variables
+- [x] Update `.gitignore` for logs directory
 
 **Checkpoint:** ✅ Celery worker runs successfully, debug task executes
+
+**Note:** Redis installation required - See `backend/SETUP.md` for detailed instructions
 
 ---
 
@@ -61,86 +63,83 @@
 ### 2.1 Backend: Subscriptions App
 
 #### 2.1.1 Create App & Models
-- [ ] Create app: `python manage.py startapp subscriptions`
-- [ ] Add `subscriptions` to `INSTALLED_APPS`
-- [ ] Create models in `subscriptions/models.py`:
+- [x] Create app: `python manage.py startapp subscriptions`
+- [x] Add `subscriptions` to `INSTALLED_APPS`
+- [x] Create models in `subscriptions/models.py`:
   - `UserSubscription` model:
     - Fields: `user` (OneToOne), `tier`, `posts_limit`, `reminders_limit`, `posts_count`, `reminders_count`, `dodo_customer_id`, `dodo_subscription_id`, `subscription_status`, `current_period_start`, `current_period_end`, `cancel_at_period_end`
-    - Methods: `can_import_more_posts()`, `can_create_reminder()`, `increment_posts_count()`, `increment_reminders_count()`, `get_usage_percentage()`
+    - Methods: `can_import_more_posts()`, `can_create_reminder()`, `increment_posts_count()`, `increment_reminders_count()`, `get_usage_percentage()`, `upgrade_to_premium()`, `downgrade_to_free()`
     - Choices: `TIER_CHOICES = [('FREE', 'Free'), ('PREMIUM', 'Premium')]`
     - Defaults: FREE tier (100 posts, 1 reminder)
-- [ ] Create migrations: `python manage.py makemigrations`
-- [ ] Apply migrations: `python manage.py migrate`
-- [ ] Register in admin: `subscriptions/admin.py`
+- [x] Create migrations: `python manage.py makemigrations`
+- [x] Apply migrations: `python manage.py migrate`
+- [x] Register in admin: `subscriptions/admin.py`
 
 #### 2.1.2 Create Serializers
-- [ ] Create `subscriptions/serializers.py`:
+- [x] Create `subscriptions/serializers.py`:
   - `UserSubscriptionSerializer`
   - `UsageStatsSerializer` (read-only for usage display)
 
 #### 2.1.3 Create API Endpoints
-- [ ] Create `subscriptions/views.py`:
+- [x] Create `subscriptions/views.py`:
   - `GET /api/subscriptions/usage/` - Get current usage and limits
-  - `POST /api/subscriptions/create-checkout/` - Initiate DodoPayments checkout (Phase 7)
-  - `POST /api/subscriptions/webhook/` - Handle DodoPayments webhooks (Phase 7)
-  - `POST /api/subscriptions/cancel/` - Cancel subscription
-  - `GET /api/subscriptions/billing-portal/` - Get billing portal URL
-- [ ] Create `subscriptions/urls.py`
-- [ ] Include in main `config/urls.py`
+  - `GET /api/subscriptions/me/` - Get subscription details
+  - `POST /api/subscriptions/create-checkout/` - Placeholder for Phase 6
+  - `POST /api/subscriptions/webhook/` - Placeholder for Phase 6
+  - `POST /api/subscriptions/cancel/` - Placeholder for Phase 6
+  - `GET /api/subscriptions/billing-portal/` - Placeholder for Phase 6
+- [x] Create `subscriptions/urls.py`
+- [x] Include in main `config/urls.py`
 
 #### 2.1.4 Usage Limit Decorators
-- [ ] Create `subscriptions/decorators.py`:
+- [x] Create `subscriptions/decorators.py`:
   - `@require_posts_limit` - Check before import
   - `@require_reminders_limit` - Check before creating reminder
-- [ ] Create `subscriptions/exceptions.py`:
-  - `UsageLimitExceeded` exception
+- [x] Create `subscriptions/exceptions.py`:
+  - `UsageLimitExceeded` exception (HTTP 402)
 
 #### 2.1.5 Signals
-- [ ] Create `subscriptions/signals.py`:
+- [x] Create `subscriptions/signals.py`:
   - Signal to auto-create UserSubscription when User is created
   - Connect signal in `apps.py`
 
 #### 2.1.6 Tests
-- [ ] Create `subscriptions/test_models.py`:
-  - Test tier defaults (FREE: 100 posts, 1 reminder)
-  - Test `can_import_more_posts()` logic
-  - Test `can_create_reminder()` logic
-  - Test usage increment methods
-- [ ] Create `subscriptions/test_api.py`:
-  - Test GET usage endpoint
-  - Test limit enforcement
-  - Test premium user has unlimited access
-- [ ] Create `subscriptions/test_signals.py`:
-  - Test auto-creation of UserSubscription
-- [ ] Run tests: `python -m pytest subscriptions/`
+- [x] Create `subscriptions/test_models.py`: 18 tests (model logic)
+- [x] Create `subscriptions/test_api.py`: 13 tests (API endpoints)
+- [x] Create `subscriptions/test_signals.py`: 3 tests (signal handlers)
+- [x] Create `subscriptions/test_decorators.py`: 7 tests (decorators)
+- [x] Fix tests to use auto-created subscriptions
 
-**Target:** 15+ tests passing
+**Status:** ✅ All 41 tests passing
 
 ### 2.2 Frontend: Usage Display
 
 #### 2.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getUsageStats()` - Fetch current usage
+  - `getSubscriptionDetails()` - Fetch subscription details
+  - TypeScript interfaces for `UsageStats` and `SubscriptionDetails`
 
 #### 2.2.2 Create Usage Components
-- [ ] Create `components/subscriptions/UsageIndicator.tsx`:
+- [x] Create `components/subscriptions/UsageIndicator.tsx`:
   - Progress bar: "75/100 posts used"
   - Color coding: green (<70%), yellow (70-90%), red (>90%)
   - Premium badge if unlimited
-- [ ] Create `components/subscriptions/UpgradePrompt.tsx`:
+- [x] Create `components/subscriptions/UpgradePrompt.tsx`:
   - CTA button "Upgrade to Premium"
   - Highlight unlimited features
-- [ ] Create `components/subscriptions/LimitReachedModal.tsx`:
+- [x] Create `components/subscriptions/LimitReachedModal.tsx`:
   - Block actions when limit reached
   - Show upgrade options
 
 #### 2.2.3 Integrate in Dashboard
-- [ ] Update `pages/Dashboard.tsx`:
-  - Add UsageIndicator to sidebar/header
-  - Fetch usage stats on mount
-  - Cache with React Query (5-min stale time)
+- [x] Update `pages/Dashboard.tsx`:
+  - Add UsageIndicator to sidebar
+  - Add UpgradePrompt to sidebar
+  - Fetch usage stats on mount with React Query
+  - Cache with 5-min stale time
 
-**Checkpoint:** ✅ API returns usage stats, Frontend displays progress bar
+**Checkpoint:** ✅ API returns usage stats, Frontend displays progress bar with real-time limits
 
 ---
 
