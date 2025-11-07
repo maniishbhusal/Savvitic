@@ -418,7 +418,7 @@
   - `TagWithCountSerializer` (include post count)
 
 #### 4.1.3 Create API Endpoints
-- [ ] Create `tags/views.py`:
+- [x] Create `tags/views.py`:
   - `GET /api/tags/` - List user's tags (with post counts)
   - `POST /api/tags/` - Create tag
     - Validate: max 50 tags per user (FREE and PREMIUM)
@@ -430,11 +430,11 @@
     - Body: `{"tag_ids": [1, 2, 3]}`
   - `DELETE /api/posts/{post_id}/tags/{tag_id}/` - Remove tag from post
   - `GET /api/tags/suggestions/` - Tag autocomplete (search by name)
-- [ ] Create `tags/urls.py`
-- [ ] Include in main `config/urls.py`
+- [x] Create `tags/urls.py`
+- [x] Include in main `config/urls.py`
 
 #### 4.1.4 Update Posts Serializer
-- [ ] Update `posts/serializers.py`:
+- [x] Update `posts/serializers.py`:
   - Add `tags` field to `SavedPostDetailSerializer` (nested `TagSerializer`)
 
 #### 4.1.5 Tests

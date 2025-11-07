@@ -25,6 +25,9 @@ urlpatterns = [
 
     # Posts
     path('api/posts/', include('posts.urls')),
+
+    # Tags
+    path('api/tags/', include('tags.urls')),
 ]
 
 # Django Debug Toolbar (development only)
