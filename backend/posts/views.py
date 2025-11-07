@@ -61,8 +61,8 @@ class PostsListView(APIView):
                     Q(title__icontains=search) | Q(content__icontains=search)
                 )
 
-            # Order by saved_at (newest first)
-            queryset = queryset.order_by("-saved_at")
+            # Order by reddit_created_at (newest Reddit posts first)
+            queryset = queryset.order_by("-reddit_created_at")
 
             # Paginate
             paginator = self.pagination_class()
@@ -206,8 +206,8 @@ class PostSearchView(APIView):
                 queryset = queryset.filter(post_type=post_type)
 
             # Order by relevance (title matches first, then content)
-            # For now, just order by saved_at
-            queryset = queryset.order_by("-saved_at")
+            # For now, just order by reddit_created_at (newest first)
+            queryset = queryset.order_by("-reddit_created_at")
 
             # Paginate
             paginator = self.pagination_class()
