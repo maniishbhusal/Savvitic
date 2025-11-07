@@ -1,4 +1,7 @@
+import { X } from 'lucide-react';
 import { PostCard, PostCardSkeleton } from './PostCard';
+import { Button } from '@/components/ui/button';
+import { TagBadge } from '@/components/tags';
 import { cn } from '@/lib/utils';
 import type { SavedPost } from '@/lib/api';
 
@@ -13,6 +16,12 @@ interface PostsGridProps {
   onDelete?: (post: SavedPost) => void;
   /** Add reminder handler */
   onAddReminder?: (post: SavedPost) => void;
+  /** Tag click handler for filtering */
+  onTagClick?: (tagId: number, tagName: string) => void;
+  /** Currently filtered tag (for display) */
+  filteredTag?: { id: number; name: string; color: string };
+  /** Handler to clear tag filter */
+  onClearTagFilter?: () => void;
   /** Loading state */
   isLoading?: boolean;
   /** Custom class name */
@@ -45,6 +54,9 @@ export const PostsGrid = ({
   onEditNotes,
   onDelete,
   onAddReminder,
+  onTagClick,
+  filteredTag,
+  onClearTagFilter,
   isLoading = false,
   className,
 }: PostsGridProps) => {
@@ -55,28 +67,67 @@ export const PostsGrid = ({
   if (posts.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground">
-        No posts to display
+        {filteredTag ? (
+          <div className="space-y-3">
+            <p>No posts with this tag</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onClearTagFilter}
+            >
+              Clear Filter
+            </Button>
+          </div>
+        ) : (
+          'No posts to display'
+        )}
       </div>
     );
   }
 
   return (
-    <div
-      className={cn(
-        'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4',
-        className
+    <div className="space-y-4">
+      {/* Filter Header */}
+      {filteredTag && (
+        <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
+          <span className="text-sm text-muted-foreground">
+            Showing posts tagged:
+          </span>
+          <TagBadge
+            name={filteredTag.name}
+            color={filteredTag.color}
+            size="md"
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 ml-auto"
+            onClick={onClearTagFilter}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
       )}
-    >
-      {posts.map((post) => (
-        <PostCard
-          key={post.id}
-          post={post}
-          onClick={onPostClick}
-          onEditNotes={onEditNotes}
-          onDelete={onDelete}
-          onAddReminder={onAddReminder}
-        />
-      ))}
+
+      {/* Posts Grid */}
+      <div
+        className={cn(
+          'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4',
+          className
+        )}
+      >
+        {posts.map((post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            onClick={onPostClick}
+            onEditNotes={onEditNotes}
+            onDelete={onDelete}
+            onAddReminder={onAddReminder}
+            onTagClick={onTagClick}
+          />
+        ))}
+      </div>
     </div>
   );
 };

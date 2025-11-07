@@ -483,26 +483,37 @@
   - Submit: Create tag
 
 #### 4.2.3 Integrate Tags in Posts
-- [ ] Update `PostCard.tsx`:
+- [x] Update `PostCard.tsx`:
   - Display tags as badges below title
   - Click badge to filter by tag
-- [ ] Update `PostDetail.tsx`:
+- [x] Update `PostDetail.tsx`:
   - Add TagPicker section
   - Allow adding/removing tags
   - Optimistic updates (React Query mutation)
-- [ ] Update `Sidebar.tsx`:
+- [x] Update `Sidebar.tsx`:
   - Add "Tags" section
   - List all tags with counts
   - Click to filter posts by tag
   - "+ Manage Tags" button (opens TagManager)
 
 #### 4.2.4 Tag Filtering
-- [ ] Update `PostsGrid.tsx` / `PostsList.tsx`:
+- [x] Update `PostsGrid.tsx` / `PostsList.tsx`:
   - Accept `selectedTag` prop
   - Filter posts by tag
   - Show "Showing posts tagged: [tag name]" header
 
+#### 4.2.5 React Query Hooks
+- [x] Create `hooks/useTags.ts`:
+  - `useTags()` - Fetch all tags
+  - `useCreateTag()` - Create tag mutation
+  - `useUpdateTag()` - Update tag mutation
+  - `useDeleteTag()` - Delete tag mutation
+  - `useAddTagsToPost()` - Add tags to post with optimistic updates
+  - `useRemoveTagFromPost()` - Remove tag from post with optimistic updates
+
 **Checkpoint:** ✅ Users can create tags, assign to posts, filter by tags
+
+**Status:** ✅ Phase 4.2 Complete - Frontend Tag Management fully implemented with all components and hooks
 
 ---
 
