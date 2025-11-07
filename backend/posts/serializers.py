@@ -17,6 +17,7 @@ class SavedPostSerializer(serializers.ModelSerializer):
             "id",
             "reddit_post_id",
             "title",
+            "content",
             "author",
             "subreddit",
             "post_type",
@@ -26,11 +27,13 @@ class SavedPostSerializer(serializers.ModelSerializer):
             "num_comments",
             "saved_at",
             "reddit_created_at",
+            "notes"
         ]
         read_only_fields = [
             "id",
             "reddit_post_id",
             "title",
+            "content",
             "author",
             "subreddit",
             "post_type",

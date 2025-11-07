@@ -73,11 +73,11 @@ export const PostCard = ({
   const typeIcon = usePostTypeIcon(post.post_type);
 
   // Truncate content to 150 characters
-  const excerpt = post.content
-    ? post.content.length > 150
-      ? post.content.substring(0, 150) + '...'
-      : post.content
-    : null;
+const excerpt = post.content && post.content.trim()
+  ? post.content.length > 150
+    ? post.content.substring(0, 150) + '...'
+    : post.content
+  : null;
 
   const handleCardClick = () => {
     if (onClick) {
