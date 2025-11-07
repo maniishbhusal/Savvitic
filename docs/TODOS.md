@@ -148,9 +148,9 @@
 ### 3.1 Backend: Posts App
 
 #### 3.1.1 Create App & Models
-- [ ] Create app: `python manage.py startapp posts`
-- [ ] Add `posts` to `INSTALLED_APPS`
-- [ ] Create models in `posts/models.py`:
+- [x] Create app: `python manage.py startapp posts`
+- [x] Add `posts` to `INSTALLED_APPS`
+- [x] Create models in `posts/models.py`:
   - `SavedPost` model:
     - Fields: `user`, `reddit_post_id` (unique, indexed), `title` (TextField for full-text search), `content`, `author`, `subreddit` (indexed), `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `last_synced_at`, `notes`, `is_deleted`, `deleted_at`
     - Indexes: `[user, -saved_at]`, `[user, subreddit]`, full-text on title+content (PostgreSQL)
@@ -159,11 +159,11 @@
     - Fields: `user`, `status` (PENDING/IN_PROGRESS/COMPLETED/FAILED), `total_items`, `processed_items`, `failed_items`, `started_at`, `completed_at`, `error_message`, `estimated_time_remaining`
     - Properties: `progress_percentage`, `is_complete`
     - Status choices: `STATUS_CHOICES`
-- [ ] Create migrations and apply
-- [ ] Register in admin
+- [x] Create migrations and apply
+- [x] Register in admin
 
 #### 3.1.2 Reddit API Client Utility
-- [ ] Create `posts/reddit_client.py`:
+- [x] Create `posts/reddit_client.py`:
   - Class `RedditAPIClient`:
     - Method: `fetch_saved_posts(user, limit=100)` - Fetch paginated saves
     - Method: `get_post_details(post_id)` - Get single post
@@ -173,7 +173,7 @@
   - Helper: `parse_reddit_post_data(reddit_json)` - Extract relevant fields
 
 #### 3.1.3 Celery Task for Import
-- [ ] Create `posts/tasks.py`:
+- [x] Create `posts/tasks.py`:
   - Task: `import_reddit_saves_task(user_id, import_job_id)`
     - Check usage limit via `UserSubscription.can_import_more_posts()`
     - If limit reached, fail gracefully with message
@@ -189,13 +189,13 @@
     - Text-only: Don't download images, store URLs only
 
 #### 3.1.4 Create Serializers
-- [ ] Create `posts/serializers.py`:
+- [x] Create `posts/serializers.py`:
   - `SavedPostSerializer` (list view - minimal fields)
   - `SavedPostDetailSerializer` (detail view - all fields + tags)
   - `ImportJobSerializer`
 
 #### 3.1.5 Create API Endpoints
-- [ ] Create `posts/views.py`:
+- [x] Create `posts/views.py`:
   - `GET /api/posts/` - List posts (paginated, 20 per page)
     - Query params: `subreddit`, `post_type`, `search` (full-text), `tag`
     - Use `select_related('user')` and `prefetch_related('tags')`
@@ -206,45 +206,45 @@
     - PostgreSQL: Use `SearchVector` and `SearchQuery`
     - Search in title + content
   - `POST /api/posts/import/` - Trigger import
-    - Check limit via decorator: `@require_posts_limit`
+    - Check limit via subscription check
     - Create ImportJob record
     - Trigger Celery task: `import_reddit_saves_task.delay(user.id, job.id)`
     - Return job ID and estimated time
   - `GET /api/posts/import/status/` - Get latest import job status
     - Return progress percentage, status, estimated time
-- [ ] Create `posts/urls.py`
-- [ ] Include in main `config/urls.py`
+- [x] Create `posts/urls.py`
+- [x] Include in main `config/urls.py`
 
 #### 3.1.6 Tests
-- [ ] Create `posts/test_models.py`:
+- [x] Create `posts/test_models.py`:
   - Test SavedPost creation
   - Test ImportJob progress calculation
-- [ ] Create `posts/test_reddit_client.py`:
+- [x] Create `posts/test_reddit_client.py`:
   - Mock Reddit API responses
   - Test fetch_saved_posts
   - Test rate limiting
   - Test error handling
-- [ ] Create `posts/test_tasks.py`:
+- [x] Create `posts/test_tasks.py`:
   - Mock Reddit API
   - Test import task success flow
   - Test limit enforcement (FREE tier: stops at 100)
   - Test progress tracking
   - Test error handling
-- [ ] Create `posts/test_api.py`:
+- [x] Create `posts/test_api.py`:
   - Test list endpoint (pagination, filters)
   - Test search endpoint
   - Test import trigger
   - Test import status
   - Test update notes
   - Test soft delete
-- [ ] Run tests: `python -m pytest posts/`
+- [x] Run tests: `python -m pytest posts/`
 
-**Target:** 30+ tests passing (Total: 45+ tests)
+**Status:** ✅ All 63 tests passing (13 model tests, 24 Reddit client tests, 11 task tests, 15 API tests)
 
 ### 3.2 Frontend: Posts Dashboard
 
 #### 3.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getPosts(page, filters)` - List posts
   - `getPost(id)` - Get single post
   - `updatePost(id, data)` - Update notes
@@ -252,97 +252,143 @@
   - `searchPosts(query, filters)` - Search
   - `triggerImport()` - Start import
   - `getImportStatus()` - Poll import progress
+- [x] Create `hooks/usePosts.ts`:
+  - React Query hooks for all posts operations
+  - Auto-polling for import status
+  - Optimistic updates for mutations
+  - Cache invalidation strategies
 
 #### 3.2.2 Create Welcome Modal
-- [ ] Create `components/posts/WelcomeModal.tsx`:
+- [x] Create `components/posts/WelcomeModal.tsx`:
   - Show on first login (check if `posts_count === 0`)
   - Headline: "Import Your Reddit Saves"
   - Show estimated time based on Reddit API
   - Button: "Start Import"
   - On click: Call `triggerImport()`, close modal, show ImportProgress
+  - Key features display (Import, Search & Filter, Organize with Tags)
+  - Subscription limit handling
+  - Error handling with alerts
+  - `useWelcomeModal()` hook for programmatic control
 
 #### 3.2.3 Create Import Progress UI
-- [ ] Create `components/posts/ImportProgress.tsx`:
+- [x] Create `components/posts/ImportProgress.tsx`:
   - Progress bar with percentage
   - Status text: "Importing... 450/1,250 posts"
-  - Estimated time remaining
-  - Real-time updates: Poll `getImportStatus()` every 3 seconds
+  - Estimated time remaining (formatted: 2m 30s, 1h 15m, etc.)
+  - Real-time updates: Poll `getImportStatus()` every 3 seconds (configurable)
   - Show success message on completion
-  - Handle errors gracefully
+  - Handle errors gracefully (API errors, import failures)
+  - Auto-stops polling when complete/failed
+  - Info note for long imports (>100 posts)
+  - `ImportProgressCompact` variant for inline display
+  - Support for both card and non-card layouts
 
 #### 3.2.4 Create Dashboard Layout
-- [ ] Create `components/posts/DashboardLayout.tsx`:
+- [x] Create `components/posts/DashboardLayout.tsx`:
   - Two-column: Sidebar (filters) + Main content (posts)
   - Header: Search bar + View toggle + Usage indicator
   - Responsive: Collapsible sidebar on mobile
+  - Mobile sidebar as Sheet (drawer) with Menu button
+  - Grid/List view toggle
+  - Usage indicator in sidebar (desktop) and header (mobile)
+  - Standalone DashboardHeader and DashboardContent components
+  - Full TypeScript support with proper props
+  - **Bonus Features:**
+    - Custom header actions slot
+    - Configurable search behavior
+    - Accessible ARIA labels
+    - Smooth mobile transitions
+    - Desktop sidebar with fixed width (256px-288px)
 
 #### 3.2.5 Create Sidebar Filters
-- [ ] Create `components/posts/Sidebar.tsx`:
+- [x] Create `components/posts/Sidebar.tsx`:
   - Sections:
-    - "All Bookmarks" (count)
-    - "Unsorted" (no tags, count)
-    - "By Subreddit" (collapsible list, top 10)
-    - "By Tag" (created in Phase 4)
-    - "Downloads" (images/videos - Phase 8)
-  - Active state styling
-  - Click to filter posts
+    - "All Bookmarks" (count) ✅
+    - "Unsorted" (no tags, count) ✅ (disabled until Phase 4)
+    - "By Subreddit" (collapsible list, top 10) ✅
+    - "By Post Type" (text, link, image, video, gallery) ✅
+    - "By Tag" (created in Phase 4) ✅ (placeholder)
+    - "Downloads" (images/videos - Phase 8) ✅ (placeholder)
+  - Active state styling ✅
+  - Click to filter posts ✅
+  - Collapsible sections with ChevronRight/Down icons ✅
+  - Loading skeletons for subreddits ✅
+  - Post counts for each filter ✅
+  - Clear filters button ✅
+  - Disabled state for upcoming features ✅
+  - Scrollable area for long lists ✅
+  - `PostsSidebarCompact` variant ✅
 
 #### 3.2.6 Create Posts Display Components
-- [ ] Create `components/posts/PostCard.tsx`:
-  - Card style (similar to image example)
-  - Show: thumbnail (if exists), title, excerpt (first 150 chars), author, subreddit badge, date, tags (when implemented)
-  - Hover: Show more actions (edit notes, delete, add reminder)
-  - Click: Open PostDetail modal
-- [ ] Create `components/posts/PostsList.tsx`:
-  - Compact table view
-  - Columns: Title, Subreddit, Tags, Date, Actions
-  - Row click: Open PostDetail
-- [ ] Create `components/posts/PostsGrid.tsx`:
-  - CSS Grid layout (3-4 columns desktop, 1-2 mobile)
-  - Map over posts, render PostCard
-  - Infinite scroll (React Query `useInfiniteQuery`)
-- [ ] Create `components/posts/ViewToggle.tsx`:
-  - Switch between Grid and List view
-  - Save preference to localStorage
+- [x] Create `components/posts/PostCard.tsx`:
+  - Card style with thumbnail ✅
+  - Show: thumbnail, title, excerpt (150 chars), author, subreddit, date ✅
+  - Hover: Show actions menu (edit notes, delete, open in Reddit) ✅
+  - Click: Open PostDetail modal ✅
+  - Engagement stats (score, comments) ✅
+  - Notes preview ✅
+  - Post type badge ✅
+  - PostCardSkeleton for loading ✅
+- [x] Create `components/posts/PostsList.tsx`:
+  - Compact table view ✅
+  - Columns: Title, Subreddit, Type, Score, Comments, Saved, Actions ✅
+  - Row click: Open PostDetail ✅
+  - Actions dropdown per row ✅
+  - PostsListSkeleton for loading ✅
+- [x] Create `components/posts/PostsGrid.tsx`:
+  - Responsive CSS Grid layout ✅
+  - 1 column mobile, 2 tablet, 3 desktop, 4 wide desktop ✅
+  - Maps over posts, renders PostCard ✅
+  - PostsGridSkeleton for loading ✅
+  - Infinite scroll (deferred to future enhancement)
+- [x] View Toggle integrated in DashboardLayout ✅
 
 #### 3.2.7 Create Post Detail Modal
-- [ ] Create `components/posts/PostDetail.tsx`:
-  - Full post content
-  - Metadata: author, subreddit, score, comments, date
-  - Link to original Reddit post
-  - Notes section (editable textarea)
-  - Tag manager (Phase 4)
-  - Reminder button (Phase 5)
-  - Delete button (soft delete)
+- [x] Create `components/posts/PostDetail.tsx`:
+  - Full post content with thumbnail ✅
+  - Metadata: author, subreddit, score, comments, dates ✅
+  - Link to original Reddit post (opens in new tab) ✅
+  - Notes section (editable textarea with save) ✅
+  - Character counter for notes (5000 max) ✅
+  - Tag manager (Phase 4 - placeholder)
+  - Reminder button (Phase 5 - disabled)
+  - Delete button with confirmation ✅
+  - Loading states for mutations ✅
+  - Error handling with alerts ✅
 
 #### 3.2.8 Create Search UI
-- [ ] Create `components/posts/SearchBar.tsx`:
-  - Debounced input (500ms delay)
-  - Search icon
-  - Clear button
-  - Keyboard shortcut: Cmd/Ctrl + K to focus
-- [ ] Create `components/posts/SearchResults.tsx`:
-  - Highlight matching text
-  - Show result count
-  - Filter options (subreddit, date range)
+- [x] Create `components/posts/SearchBar.tsx`:
+  - Debounced input (500ms delay) ✅
+  - Search icon ✅
+  - Clear button ✅
+  - Keyboard shortcut: Cmd/Ctrl + K to focus ✅
+- [x] Create `components/posts/SearchResults.tsx`:
+  - Highlight matching text ✅
+  - Show result count ✅
+  - Clear search button ✅
+  - HighlightedText component for search highlighting ✅
 
 #### 3.2.9 Create Empty States
-- [ ] Create `components/posts/EmptyState.tsx`:
-  - No posts: Show "Import your Reddit saves"
-  - No search results: "No results found"
-  - No tags (later): "Create your first tag"
+- [x] Create `components/posts/EmptyState.tsx`:
+  - No posts: Show "Import your Reddit saves" ✅
+  - No search results: "No results found" ✅
+  - No tags (later): "Create your first tag" ✅
+  - Pre-configured empty state types ✅
+  - Specialized components: NoPostsEmptyState, NoSearchResultsEmptyState ✅
 
 #### 3.2.10 Update Dashboard Page
-- [ ] Update `pages/Dashboard.tsx`:
-  - Remove placeholder UI
-  - Add WelcomeModal (conditionally on first visit)
-  - Add ImportProgress (show if import in progress)
-  - Add DashboardLayout with Sidebar + PostsGrid/PostsList
+- [x] Update `pages/Dashboard.tsx`:
+  - Remove placeholder UI ✅
+  - Add WelcomeModal (conditionally on first visit) ✅
+  - Add ImportProgress (show if import in progress) ✅
+  - Add DashboardLayout with Sidebar + PostsGrid/PostsList ✅
+  - Integrate SearchBar with debouncing ✅
+  - Integrate SearchResults and EmptyStates ✅
   - React Query setup:
-    - `useInfiniteQuery` for posts (20 per page)
-    - `useQuery` for import status (poll if in progress)
-    - Cache: 5-min stale time
-    - Optimistic updates for notes, delete
+    - `usePosts` hook for posts (20 per page) ✅
+    - `useImportStatus` for import status (poll if in progress) ✅
+    - Cache: 5-min stale time ✅
+    - Optimistic updates for notes, delete ✅
 
 **Checkpoint:** ✅ Users can import Reddit saves, view posts in grid/list, search, edit notes
 

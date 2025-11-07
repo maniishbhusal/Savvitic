@@ -98,6 +98,47 @@ Located: `backend/authentication/models.py`
 
 **Relationship:** OneToOne with `UserSubscription` (auto-created via signal)
 
+### Posts System
+Located: `backend/posts/models.py`
+
+**SavedPost Model:**
+- Fields: `reddit_post_id` (unique), `title`, `content`, `author`, `subreddit`, `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `notes`, `is_deleted`
+- Indexes: `[user, -saved_at]`, `[user, subreddit]`, `reddit_post_id`, `is_deleted`
+- Methods: `soft_delete()` - Soft delete posts instead of hard deletion
+
+**ImportJob Model:**
+- Tracks status of background Reddit import jobs
+- Fields: `user`, `status` (PENDING/IN_PROGRESS/COMPLETED/FAILED), `total_items`, `processed_items`, `failed_items`, `started_at`, `completed_at`, `error_message`, `estimated_time_remaining`
+- Properties: `progress_percentage`, `is_complete`
+- Methods: `mark_started()`, `mark_completed()`, `mark_failed(error_msg)`, `update_progress(count, estimated_time)`
+
+**Reddit API Client:** `backend/posts/reddit_client.py`
+- `RedditAPIClient(access_token)` - Client for fetching Reddit saved posts
+- Methods:
+  - `fetch_saved_posts(username, limit, after)` - Fetch paginated saved posts
+  - `get_post_details(post_id)` - Get single post details
+- Features: Rate limiting (1 req/sec), exponential backoff, pagination support
+- Static method: `parse_reddit_post_data(reddit_json)` - Parse Reddit API response
+
+**Celery Import Task:** `backend/posts/tasks.py`
+- `import_reddit_saves_task(user_id, import_job_id)` - Background task for importing saved posts
+- Features:
+  - Checks subscription limits before importing
+  - Fetches posts in batches (100 per request)
+  - Updates ImportJob progress in real-time
+  - Handles rate limiting and errors gracefully
+  - Uses `update_or_create` to avoid duplicates
+  - Updates subscription posts_count on completion
+
+**API Endpoints:**
+- `GET /api/posts/` - List posts (paginated, 20/page, filters: subreddit, post_type, search)
+- `GET /api/posts/{id}/` - Get single post details
+- `PATCH /api/posts/{id}/` - Update post notes
+- `DELETE /api/posts/{id}/` - Soft delete post
+- `GET /api/posts/search/?q=query` - Search posts by title/content
+- `POST /api/posts/import/` - Trigger import (checks subscription limit)
+- `GET /api/posts/import/status/` - Get latest import job status
+
 ### Subscription System
 Located: `backend/subscriptions/models.py`
 
@@ -167,26 +208,67 @@ class TestMyFeature:
         assert response.status_code == 200
 ```
 
+Posts (63 tests):
+- `test_models.py` - SavedPost and ImportJob models (13 tests)
+- `test_reddit_client.py` - Reddit API client, rate limiting (24 tests)
+- `test_tasks.py` - Celery import task, batch processing (11 tests)
+- `test_api.py` - API endpoints for posts (15 tests)
+
 **Run Tests:**
 ```bash
-python -m pytest                    # All tests (92 tests)
+python -m pytest                    # All tests (155 tests: 51 auth + 41 subscriptions + 63 posts)
 python -m pytest -v                 # Verbose
 python -m pytest -k "test_name"     # Specific test
+python -m pytest posts/             # Only posts tests (63 tests)
 python -m pytest subscriptions/     # Only subscription tests (41 tests)
 ```
 
 ## Key Patterns
 
+### Importing Reddit Saved Posts
+
+**Triggering an import:**
+```python
+from posts.tasks import import_reddit_saves_task
+from posts.models import ImportJob
+
+# Create import job
+import_job = ImportJob.objects.create(
+    user=request.user,
+    status="PENDING",
+    total_items=0
+)
+
+# Trigger background task
+task = import_reddit_saves_task.delay(request.user.id, import_job.id)
+
+# Return job ID for status polling
+return Response({
+    "job_id": import_job.id,
+    "task_id": task.id
+})
+```
+
+**Checking subscription limit:**
+```python
+# Check if user can import more posts
+if not request.user.subscription.can_import_more_posts():
+    from subscriptions.exceptions import UsageLimitExceeded
+    raise UsageLimitExceeded(limit_type="posts")
+```
+
 ### Enforcing Subscription Limits
 
-**Use decorators on view methods:**
+**Manual limit checking (preferred for APIView methods):**
 ```python
-from subscriptions.decorators import require_posts_limit, require_reminders_limit
+from subscriptions.exceptions import UsageLimitExceeded
 
 class ImportPostsView(APIView):
-    @require_posts_limit
     def post(self, request):
-        # Import logic here - decorator checks limits first
+        # Check limit before processing
+        if not request.user.subscription.can_import_more_posts():
+            raise UsageLimitExceeded(limit_type="posts")
+        # Import logic here
         request.user.subscription.increment_posts_count(count=imported_count)
         return Response(data)
 
@@ -260,6 +342,87 @@ export const MyComponent = ({ userId }: { userId: string }) => {
   if (error) return <div>Error loading data.</div>;
 
   return <div>{/* Component content */}</div>;
+};
+```
+
+### Using Posts Hooks in Frontend
+
+**Fetching posts with filters:**
+```typescript
+import { usePosts } from '@/hooks/usePosts';
+
+const PostsPage = () => {
+  const { data, isLoading, error } = usePosts({
+    subreddit: 'reactjs',
+    post_type: 'link',
+    page: 1
+  });
+
+  if (isLoading) return <div>Loading posts...</div>;
+  if (error) return <div>Error: {error.message}</div>;
+
+  return (
+    <div>
+      {data?.results.map(post => (
+        <PostCard key={post.id} post={post} />
+      ))}
+    </div>
+  );
+};
+```
+
+**Importing posts with progress tracking:**
+```typescript
+import { useImportPosts, useImportStatus } from '@/hooks/usePosts';
+
+const ImportButton = () => {
+  const importMutation = useImportPosts();
+  const { data: importStatus } = useImportStatus(
+    importMutation.isSuccess, // Enable polling after import starts
+    5000 // Poll every 5 seconds
+  );
+
+  const handleImport = () => {
+    importMutation.mutate();
+  };
+
+  return (
+    <div>
+      <button onClick={handleImport} disabled={importMutation.isPending}>
+        Import Reddit Saves
+      </button>
+      {importStatus?.status === 'IN_PROGRESS' && (
+        <ProgressBar
+          percentage={importStatus.progress_percentage}
+          processed={importStatus.processed_items}
+          total={importStatus.total_items}
+        />
+      )}
+    </div>
+  );
+};
+```
+
+**Updating post notes:**
+```typescript
+import { useUpdatePostNotes } from '@/hooks/usePosts';
+
+const PostDetail = ({ postId }: { postId: number }) => {
+  const updateNotes = useUpdatePostNotes();
+  const [notes, setNotes] = useState('');
+
+  const handleSave = () => {
+    updateNotes.mutate({ postId, notes });
+  };
+
+  return (
+    <div>
+      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <button onClick={handleSave} disabled={updateNotes.isPending}>
+        Save Notes
+      </button>
+    </div>
+  );
 };
 ```
 

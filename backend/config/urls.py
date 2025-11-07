@@ -22,6 +22,9 @@ urlpatterns = [
 
     # Subscriptions
     path('api/subscriptions/', include('subscriptions.urls')),
+
+    # Posts
+    path('api/posts/', include('posts.urls')),
 ]
 
 # Django Debug Toolbar (development only)
