@@ -134,29 +134,6 @@ export const PostCard = ({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Thumbnail (if available) */}
-      {post.thumbnail && (
-        <div className="relative h-40 w-full overflow-hidden rounded-t-lg bg-muted">
-          <img
-            src={post.thumbnail}
-            alt={post.title}
-            className="w-full h-full object-cover"
-            loading="lazy"
-            onError={(e) => {
-              // Hide image on error
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-          {/* Post type badge on thumbnail */}
-          <Badge
-            variant="secondary"
-            className="absolute top-2 left-2 bg-background/80 backdrop-blur-sm"
-          >
-            {typeIcon} {post.post_type}
-          </Badge>
-        </div>
-      )}
-
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
@@ -224,15 +201,13 @@ export const PostCard = ({
       {/* Footer */}
       <CardContent className="pt-0">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          {/* Post type (if no thumbnail) */}
-          {!post.thumbnail && (
-            <Badge variant="secondary" className="text-xs">
-              {typeIcon} {post.post_type}
-            </Badge>
-          )}
+          {/* Post type badge */}
+          <Badge variant="secondary" className="text-xs">
+            {typeIcon} {post.post_type}
+          </Badge>
 
           {/* Engagement stats */}
-          <div className="flex items-center gap-3 ml-auto">
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-1">
               <ArrowBigUp className="h-3.5 w-3.5" />
               <span>{post.score.toLocaleString()}</span>
@@ -262,16 +237,22 @@ export const PostCard = ({
 export const PostCardSkeleton = () => {
   return (
     <Card className="animate-pulse">
-      <div className="h-40 bg-muted rounded-t-lg" />
-      <CardHeader>
+      <CardHeader className="pb-3">
         <div className="h-5 bg-muted rounded w-3/4 mb-2" />
         <div className="h-4 bg-muted rounded w-1/2" />
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
         <div className="space-y-2">
           <div className="h-4 bg-muted rounded" />
           <div className="h-4 bg-muted rounded" />
           <div className="h-4 bg-muted rounded w-2/3" />
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="h-5 bg-muted rounded w-16" />
+          <div className="flex items-center gap-3">
+            <div className="h-4 bg-muted rounded w-12" />
+            <div className="h-4 bg-muted rounded w-12" />
+          </div>
         </div>
       </CardContent>
     </Card>
