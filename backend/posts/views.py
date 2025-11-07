@@ -54,11 +54,11 @@ class PostsListView(APIView):
             if post_type:
                 queryset = queryset.filter(post_type=post_type)
 
-            # Search in title and content
+            # Search in title, content, and notes
             search = request.query_params.get("search")
             if search:
                 queryset = queryset.filter(
-                    Q(title__icontains=search) | Q(content__icontains=search)
+                    Q(title__icontains=search) | Q(content__icontains=search) | Q(notes__icontains=search)
                 )
 
             # Order by reddit_created_at (newest Reddit posts first)
@@ -194,7 +194,7 @@ class PostSearchView(APIView):
             # Basic text search (can be upgraded to PostgreSQL full-text search later)
             queryset = SavedPost.objects.filter(
                 user=request.user, is_deleted=False
-            ).filter(Q(title__icontains=query) | Q(content__icontains=query))
+            ).filter(Q(title__icontains=query) | Q(content__icontains=query) | Q(notes__icontains=query))
 
             # Apply additional filters
             subreddit = request.query_params.get("subreddit")
