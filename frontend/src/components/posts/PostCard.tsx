@@ -72,12 +72,25 @@ export const PostCard = ({
   const formattedDate = useFormatRedditDate(post.saved_at);
   const typeIcon = usePostTypeIcon(post.post_type);
 
-  // Truncate content to 150 characters
-const excerpt = post.content && post.content.trim()
-  ? post.content.length > 150
-    ? post.content.substring(0, 150) + '...'
-    : post.content
-  : null;
+  // Truncate content to 150 characters and strip markdown
+  const excerpt = post.content && post.content.trim()
+    ? (() => {
+        // Strip markdown formatting for excerpt display
+        const stripped = post.content
+          .replace(/#{1,6}\s+/g, '') // Remove headers
+          .replace(/\*\*(.+?)\*\*/g, '$1') // Remove bold
+          .replace(/\*(.+?)\*/g, '$1') // Remove italic
+          .replace(/\[(.+?)\]\(.+?\)/g, '$1') // Remove links, keep text
+          .replace(/`(.+?)`/g, '$1') // Remove inline code
+          .replace(/^\s*[-*+]\s+/gm, '') // Remove list markers
+          .replace(/^\s*\d+\.\s+/gm, '') // Remove ordered list markers
+          .trim();
+
+        return stripped.length > 150
+          ? stripped.substring(0, 150) + '...'
+          : stripped;
+      })()
+    : null;
 
   const handleCardClick = () => {
     if (onClick) {

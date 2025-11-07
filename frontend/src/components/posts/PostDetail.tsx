@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   Dialog,
   DialogContent,
@@ -156,8 +157,52 @@ export const PostDetail = ({
           {post.content && (
             <div>
               <h4 className="text-sm font-medium mb-2">Content</h4>
-              <div className="p-3 bg-muted rounded-lg">
-                <p className="text-sm whitespace-pre-wrap">{post.content}</p>
+              <div className="p-4 bg-muted rounded-lg prose prose-sm dark:prose-invert max-w-none">
+                <ReactMarkdown
+                  components={{
+                    // Style headings
+                    h1: ({ children }) => <h1 className="text-2xl font-bold mt-4 mb-2">{children}</h1>,
+                    h2: ({ children }) => <h2 className="text-xl font-bold mt-3 mb-2">{children}</h2>,
+                    h3: ({ children }) => <h3 className="text-lg font-semibold mt-2 mb-1">{children}</h3>,
+                    // Style paragraphs
+                    p: ({ children }) => <p className="mb-2 leading-relaxed">{children}</p>,
+                    // Style lists
+                    ul: ({ children }) => <ul className="list-disc list-inside mb-2 space-y-1">{children}</ul>,
+                    ol: ({ children }) => <ol className="list-decimal list-inside mb-2 space-y-1">{children}</ol>,
+                    // Style links
+                    a: ({ children, href }) => (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        {children}
+                      </a>
+                    ),
+                    // Style code blocks
+                    code: ({ children, className }) => {
+                      const isInline = !className;
+                      return isInline ? (
+                        <code className="bg-muted-foreground/10 px-1.5 py-0.5 rounded text-xs font-mono">
+                          {children}
+                        </code>
+                      ) : (
+                        <code className="block bg-muted-foreground/10 p-2 rounded text-xs font-mono overflow-x-auto">
+                          {children}
+                        </code>
+                      );
+                    },
+                    // Style blockquotes
+                    blockquote: ({ children }) => (
+                      <blockquote className="border-l-4 border-primary pl-4 italic my-2">
+                        {children}
+                      </blockquote>
+                    ),
+                  }}
+                >
+                  {post.content}
+                </ReactMarkdown>
               </div>
             </div>
           )}
