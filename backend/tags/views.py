@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
+from django.http import Http404
 
 from .models import Tag
 from .serializers import TagSerializer, TagWithCountSerializer
@@ -132,6 +133,8 @@ class TagDetailView(APIView):
 
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+        except Http404:
+            raise
         except Exception as e:
             logger.error(
                 f"Error updating tag: {str(e)}",
@@ -163,6 +166,8 @@ class TagDetailView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        except Http404:
+            raise
         except Exception as e:
             logger.error(
                 f"Error deleting tag: {str(e)}",
@@ -233,6 +238,8 @@ class PostTagsView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        except Http404:
+            raise
         except Exception as e:
             logger.error(
                 f"Error adding tags to post: {str(e)}",
@@ -271,6 +278,8 @@ class PostTagsView(APIView):
                 status=status.HTTP_200_OK
             )
 
+        except Http404:
+            raise
         except Exception as e:
             logger.error(
                 f"Error removing tag from post: {str(e)}",

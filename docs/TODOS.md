@@ -438,17 +438,17 @@
   - Add `tags` field to `SavedPostDetailSerializer` (nested `TagSerializer`)
 
 #### 4.1.5 Tests
-- [ ] Create `tags/test_models.py`:
+- [x] Create `tags/test_models.py`:
   - Test unique constraint (user + name)
-- [ ] Create `tags/test_api.py`:
+- [x] Create `tags/test_api.py`:
   - Test CRUD operations
   - Test tag-post association
   - Test tag deletion (cascade to posts)
   - Test max tags limit
   - Test autocomplete
-- [ ] Run tests: `python -m pytest tags/`
+- [x] Run tests: `python -m pytest tags/`
 
-**Target:** 15+ tests passing (Total: 60+ tests)
+**Status:** ✅ All 47 tests passing (Total: 202 tests: 51 auth + 41 subscriptions + 63 posts + 47 tags)
 
 ### 4.2 Frontend: Tag Management UI
 
