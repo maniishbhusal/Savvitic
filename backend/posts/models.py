@@ -92,6 +92,12 @@ class SavedPost(models.Model):
         default="",
         help_text="User's personal notes about this post",
     )
+    tags = models.ManyToManyField(
+        'tags.Tag',
+        related_name='posts',
+        blank=True,
+        help_text="Tags for organizing this post",
+    )
     is_deleted = models.BooleanField(
         default=False,
         help_text="Soft delete flag",

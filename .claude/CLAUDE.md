@@ -486,3 +486,4 @@ VITE_API_URL=http://localhost:8000/api
 - Admin panel: http://127.0.0.1:8000/admin/
 - API docs: http://127.0.0.1:8000/api/docs/
 - Look at `docs/TODOS.md`, it has all the MVP details listed step by step. I’ll give you the tasks — you’ll complete each one and mark it with an ‘x’ once it’s done.
+- Base settings is on config/base.py, developmental settings on config/development.py and production related settings on config/production.py

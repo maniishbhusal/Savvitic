@@ -399,21 +399,21 @@
 ### 4.1 Backend: Tags App
 
 #### 4.1.1 Create App & Models
-- [ ] Create app: `python manage.py startapp tags`
-- [ ] Add `tags` to `INSTALLED_APPS`
-- [ ] Create models in `tags/models.py`:
+- [x] Create app: `python manage.py startapp tags`
+- [x] Add `tags` to `INSTALLED_APPS`
+- [x] Create models in `tags/models.py`:
   - `Tag` model:
     - Fields: `user`, `name`, `color` (hex), `created_at`
     - Unique constraint: `user + name`
     - Index: `[user, name]`
     - Meta: `ordering = ['name']`
-- [ ] Update `posts/models.py`:
+- [x] Update `posts/models.py`:
   - Add ManyToManyField: `tags = models.ManyToManyField('tags.Tag', related_name='posts', blank=True)`
-- [ ] Create migrations and apply
-- [ ] Register in admin
+- [x] Create migrations and apply
+- [x] Register in admin
 
 #### 4.1.2 Create Serializers
-- [ ] Create `tags/serializers.py`:
+- [x] Create `tags/serializers.py`:
   - `TagSerializer`
   - `TagWithCountSerializer` (include post count)
 
