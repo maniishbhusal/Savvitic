@@ -27,7 +27,7 @@ import { useUpdatePostNotes, useDeletePost, useFormatRedditDate, usePost } from 
 import { useTags, useAddTagsToPost, useRemoveTagFromPost, useCreateTag } from '@/hooks/useTags';
 import { TagPicker, TagBadge } from '@/components/tags';
 import { toast } from 'sonner';
-import type { SavedPost } from '@/lib/api';
+import type { SavedPost, Tag } from '@/lib/api';
 
 interface PostDetailProps {
   /** Post to display */
@@ -170,7 +170,7 @@ export const PostDetail = ({
   };
 
   const handleCreateTag = async (name: string) => {
-    return new Promise<typeof allTags[0]>((resolve, reject) => {
+    return new Promise<Tag>((resolve, reject) => {
       createTagMutation.mutate(
         { name },
         {
