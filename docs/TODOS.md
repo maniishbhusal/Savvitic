@@ -453,7 +453,7 @@
 ### 4.2 Frontend: Tag Management UI
 
 #### 4.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getTags()` - List tags
   - `createTag(data)` - Create tag
   - `updateTag(id, data)` - Update tag
@@ -462,22 +462,22 @@
   - `removeTagFromPost(postId, tagId)` - Remove tag
 
 #### 4.2.2 Create Tag Components
-- [ ] Create `components/tags/TagBadge.tsx`:
+- [x] Create `components/tags/TagBadge.tsx`:
   - Pill shape with color background
   - Tag name
   - Optional close icon (for removal)
-- [ ] Create `components/tags/TagPicker.tsx`:
+- [x] Create `components/tags/TagPicker.tsx`:
   - Multi-select dropdown (use shadcn Command component)
   - Autocomplete as you type
   - Create new tag inline (if not exists)
   - Show selected tags as badges
-- [ ] Create `components/tags/TagManager.tsx`:
+- [x] Create `components/tags/TagManager.tsx`:
   - Modal/drawer for managing all tags
   - List all tags with post counts
   - Edit button (change name/color)
   - Delete button (with confirmation)
   - Color picker (use shadcn Popover + color swatches)
-- [ ] Create `components/tags/CreateTagDialog.tsx`:
+- [x] Create `components/tags/CreateTagDialog.tsx`:
   - Simple form: name + color picker
   - Validation: unique name, max length
   - Submit: Create tag
