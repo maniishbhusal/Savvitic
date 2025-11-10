@@ -13,7 +13,6 @@ from .serializers import (
     ReminderDetailSerializer,
 )
 from .tasks import schedule_reminder, revoke_reminder_task
-from subscriptions.decorators import require_reminders_limit
 from subscriptions.exceptions import UsageLimitExceeded
 
 logger = logging.getLogger(__name__)
@@ -105,7 +104,6 @@ class ReminderListCreateView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-    @require_reminders_limit
     def post(self, request):
         """
         Create a new reminder.
@@ -114,6 +112,18 @@ class ReminderListCreateView(APIView):
         Increments reminders_count on success.
         """
         try:
+            # Check subscription limit before creating
+            if not request.user.subscription.can_create_reminder():
+                logger.warning(
+                    f"User {request.user.id} exceeded reminders limit",
+                    extra={
+                        "user_id": request.user.id,
+                        "current_count": request.user.subscription.reminders_count,
+                        "limit": request.user.subscription.reminders_limit,
+                    },
+                )
+                raise UsageLimitExceeded(limit_type="reminders")
+
             # Create serializer with request context
             serializer = ReminderSerializer(
                 data=request.data, context={"request": request}

@@ -6,8 +6,6 @@ from .views import (
     UnreadCountView,
 )
 
-app_name = "reminders"
-
 urlpatterns = [
     # List and create reminders
     path("", ReminderListCreateView.as_view(), name="reminder-list-create"),

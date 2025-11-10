@@ -597,35 +597,56 @@
 - [x] Verify Celery Beat schedule in `config/celery.py` includes `cleanup_missed_reminders`
 
 #### 5.1.7 Tests
-- [ ] Create `reminders/test_models.py` (5 tests):
+- [x] Create `reminders/test_models.py` (9 tests):
   - Test reminder creation with all fields
   - Test ordering (most recent first)
-  - Test unique constraint (user can have multiple reminders per post)
+  - Test mark_as_triggered() method
+  - Test mark_as_read() method
+  - Test mark_email_sent() method
+  - Test cascade delete (user deleted → reminders deleted)
   - Test cascade delete (post deleted → reminders deleted)
+  - Test reminder without message
   - Test str representation
-- [ ] Create `reminders/test_api.py` (12 tests):
+- [x] Create `reminders/test_api.py` (26 tests):
   - Test list reminders (authenticated user)
   - Test list reminders filtered (upcoming/triggered/all)
+  - Test list reminders pagination
+  - Test list reminders only user's own
   - Test create reminder success (within limit)
   - Test create reminder fails (FREE tier limit: 1 reminder)
-  - Test create reminder success (PREMIUM unlimited)
   - Test create reminder validates future date
+  - Test create reminder without message
+  - Test create reminder invalid post
+  - Test get reminder details
+  - Test get reminder not found
+  - Test get other user's reminder forbidden
   - Test update reminder (change date, message)
-  - Test update reminder resets is_triggered if date changed
+  - Test update reminder reschedules task if date changed
   - Test delete reminder decrements subscription count
   - Test mark as read updates fields
+  - Test mark as read idempotent
   - Test unread count endpoint
-  - Test permission check (user cannot access others' reminders)
-- [ ] Create `reminders/test_tasks.py` (8 tests):
-  - Test trigger_due_reminders marks as triggered
-  - Test trigger_due_reminders ignores future reminders
-  - Test send_reminder_email sends if user has email enabled
-  - Test send_reminder_email skips if user no email
-  - Test send_reminder_email skips if email_notifications_enabled=False
-  - Test email template rendering (HTML + text)
-  - Test email delivery failure handling (retry logic)
-  - Test batch processing (multiple reminders at once)
-- [ ] Run tests: `python -m pytest reminders/ -v`
+  - Test unread count with triggered reminders
+- [x] Create `reminders/test_tasks.py` (18 tests):
+  - Test trigger_single_reminder marks as triggered
+  - Test trigger sends email when configured
+  - Test trigger no email when disabled
+  - Test trigger already triggered reminder skips
+  - Test trigger nonexistent reminder handles gracefully
+  - Test trigger with deleted post
+  - Test send_reminder_email success
+  - Test send_email includes custom message
+  - Test send_email no email configured
+  - Test send_email notifications disabled
+  - Test send_email nonexistent reminder
+  - Test cleanup_missed_reminders
+  - Test cleanup triggers missed reminders
+  - Test cleanup skips already triggered
+  - Test schedule_reminder success
+  - Test schedule_reminder generates unique task ID
+  - Test revoke_reminder_task success
+  - Test revoke handles errors gracefully
+- [x] Run tests: `python -m pytest reminders/ -v` (53 tests passed)
 
 **Target:** 25+ tests passing (Total: 227 tests: 202 existing + 25 reminders)
 
