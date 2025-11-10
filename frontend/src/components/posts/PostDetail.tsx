@@ -21,10 +21,13 @@ import {
   Trash2,
   Save,
   AlertCircle,
+  Tags,
 } from 'lucide-react';
-import { useUpdatePostNotes, useDeletePost, useFormatRedditDate } from '@/hooks/usePosts';
+import { useUpdatePostNotes, useDeletePost, useFormatRedditDate, usePost } from '@/hooks/usePosts';
+import { useTags, useAddTagsToPost, useRemoveTagFromPost, useCreateTag } from '@/hooks/useTags';
+import { TagPicker, TagBadge } from '@/components/tags';
 import { toast } from 'sonner';
-import type { SavedPost } from '@/lib/api';
+import type { SavedPost, Tag } from '@/lib/api';
 
 interface PostDetailProps {
   /** Post to display */
@@ -69,6 +72,15 @@ export const PostDetail = ({
 
   const updateNotesMutation = useUpdatePostNotes();
   const deleteMutation = useDeletePost();
+
+  // Fetch full post details (includes tags)
+  const { data: postDetail } = usePost(post?.id || 0, !!post);
+
+  // Tags hooks
+  const { data: allTags = [] } = useTags();
+  const addTagsMutation = useAddTagsToPost();
+  const removeTagMutation = useRemoveTagFromPost();
+  const createTagMutation = useCreateTag();
 
   // Hooks must be called unconditionally
   const formattedDate = useFormatRedditDate(post?.saved_at || '');
@@ -119,6 +131,64 @@ export const PostDetail = ({
   const handleOpenInReddit = () => {
     window.open(post.url, '_blank', 'noopener,noreferrer');
   };
+
+  const handleTagsChange = (newTags: typeof allTags) => {
+    if (!postDetail) return;
+
+    // Find newly added tags
+    const currentTagIds = postDetail.tags.map((t) => t.id);
+    const newTagIds = newTags.map((t) => t.id);
+    const addedTagIds = newTagIds.filter((id) => !currentTagIds.includes(id));
+
+    if (addedTagIds.length > 0) {
+      addTagsMutation.mutate(
+        { postId: post.id, tagIds: addedTagIds },
+        {
+          onSuccess: () => {
+            toast.success('Tags added successfully');
+          },
+          onError: (error) => {
+            toast.error('Failed to add tags: ' + error.message);
+          },
+        }
+      );
+    }
+  };
+
+  const handleRemoveTag = (tagId: number) => {
+    removeTagMutation.mutate(
+      { postId: post.id, tagId },
+      {
+        onSuccess: () => {
+          toast.success('Tag removed successfully');
+        },
+        onError: (error) => {
+          toast.error('Failed to remove tag: ' + error.message);
+        },
+      }
+    );
+  };
+
+  const handleCreateTag = async (name: string) => {
+    return new Promise<Tag>((resolve, reject) => {
+      createTagMutation.mutate(
+        { name },
+        {
+          onSuccess: (newTag) => {
+            toast.success('Tag created successfully');
+            resolve(newTag);
+          },
+          onError: (error) => {
+            toast.error('Failed to create tag: ' + error.message);
+            reject(error);
+          },
+        }
+      );
+    });
+  };
+
+  // Get current tags from postDetail
+  const currentTags = postDetail?.tags || [];
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -298,6 +368,48 @@ export const PostDetail = ({
                 )}
               </div>
             )}
+          </div>
+
+          <Separator />
+
+          {/* Tags */}
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <Tags className="h-4 w-4 text-muted-foreground" />
+              <h4 className="text-sm font-medium">Tags</h4>
+            </div>
+
+            {/* Tag Picker */}
+            <div className="space-y-3">
+              <TagPicker
+                availableTags={allTags}
+                selectedTags={currentTags}
+                onTagsChange={handleTagsChange}
+                onCreateTag={handleCreateTag}
+                placeholder="Add tags to organize this post..."
+              />
+
+              {/* Display current tags with remove option */}
+              {currentTags.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {currentTags.map((tag) => (
+                    <TagBadge
+                      key={tag.id}
+                      name={tag.name}
+                      color={tag.color}
+                      onRemove={() => handleRemoveTag(tag.id)}
+                      size="md"
+                    />
+                  ))}
+                </div>
+              )}
+
+              {currentTags.length === 0 && (
+                <p className="text-sm text-muted-foreground italic">
+                  No tags yet. Use the picker above to add some.
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Error messages */}

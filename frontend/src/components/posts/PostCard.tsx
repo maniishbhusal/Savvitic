@@ -24,19 +24,22 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFormatRedditDate, usePostTypeIcon } from '@/hooks/usePosts';
-import type { SavedPost } from '@/lib/api';
+import { TagBadge } from '@/components/tags';
+import type { SavedPost, SavedPostDetail } from '@/lib/api';
 
 interface PostCardProps {
   /** Post data */
-  post: SavedPost;
+  post: SavedPost | SavedPostDetail;
   /** Click handler for post card */
-  onClick?: (post: SavedPost) => void;
+  onClick?: (post: SavedPost | SavedPostDetail) => void;
   /** Edit notes handler */
-  onEditNotes?: (post: SavedPost) => void;
+  onEditNotes?: (post: SavedPost | SavedPostDetail) => void;
   /** Delete handler */
-  onDelete?: (post: SavedPost) => void;
+  onDelete?: (post: SavedPost | SavedPostDetail) => void;
   /** Add reminder handler */
-  onAddReminder?: (post: SavedPost) => void;
+  onAddReminder?: (post: SavedPost | SavedPostDetail) => void;
+  /** Tag click handler for filtering */
+  onTagClick?: (tagId: number, tagName: string) => void;
   /** Custom class name */
   className?: string;
 }
@@ -66,11 +69,16 @@ export const PostCard = ({
   onEditNotes,
   onDelete,
   onAddReminder,
+  onTagClick,
   className,
 }: PostCardProps) => {
   const [isHovered, setIsHovered] = useState(false);
   const formattedDate = useFormatRedditDate(post.saved_at);
   const typeIcon = usePostTypeIcon(post.post_type);
+
+  // Check if post has tags (only SavedPostDetail has tags)
+  const postWithTags = post as SavedPostDetail;
+  const hasTags = postWithTags.tags && postWithTags.tags.length > 0;
 
   // Truncate content to 150 characters and strip markdown
   const excerpt = post.content && post.content.trim()
@@ -122,6 +130,13 @@ export const PostCard = ({
   const handleOpenInReddit = (e: React.MouseEvent) => {
     e.stopPropagation();
     window.open(post.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleTagClick = (e: React.MouseEvent, tagId: number, tagName: string) => {
+    e.stopPropagation();
+    if (onTagClick) {
+      onTagClick(tagId, tagName);
+    }
   };
 
   return (
@@ -224,6 +239,30 @@ export const PostCard = ({
           <div className="mt-2 p-2 bg-muted rounded text-xs">
             <span className="font-medium">Note: </span>
             <span className="line-clamp-1">{post.notes}</span>
+          </div>
+        )}
+
+        {/* Tags display */}
+        {hasTags && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {postWithTags.tags.slice(0, 5).map((tag) => (
+              <button
+                key={tag.id}
+                onClick={(e) => handleTagClick(e, tag.id, tag.name)}
+                className="transition-transform hover:scale-105"
+              >
+                <TagBadge
+                  name={tag.name}
+                  color={tag.color}
+                  size="sm"
+                />
+              </button>
+            ))}
+            {postWithTags.tags.length > 5 && (
+              <span className="text-xs text-muted-foreground self-center">
+                +{postWithTags.tags.length - 5} more
+              </span>
+            )}
           </div>
         )}
       </CardContent>

@@ -251,8 +251,18 @@ export interface SavedPost {
   deleted_at: string | null;
 }
 
-// Detail view - type alias instead of empty interface
-export type SavedPostDetail = SavedPost;
+// Forward declaration of Tag interface (defined later in file)
+export interface TagInPost {
+  id: number;
+  name: string;
+  color: string;
+  created_at: string;
+}
+
+// Detail view includes tags
+export interface SavedPostDetail extends SavedPost {
+  tags: TagInPost[];
+}
 
 export interface ImportJob {
   id: number;
@@ -364,6 +374,92 @@ export const getSubreddits = async (): Promise<string[]> => {
   const posts: SavedPost[] = response.data.results;
   const subreddits = Array.from(new Set(posts.map(post => post.subreddit)));
   return subreddits.sort();
+};
+
+// =====================
+// Tags API
+// =====================
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string;
+  created_at: string;
+}
+
+export interface TagWithCount extends Tag {
+  post_count: number;
+}
+
+export interface CreateTagData {
+  name: string;
+  color?: string;
+}
+
+export interface UpdateTagData {
+  name?: string;
+  color?: string;
+}
+
+export interface AddTagsToPostData {
+  tag_ids: number[];
+}
+
+/**
+ * Get all tags for the authenticated user with post counts
+ */
+export const getTags = async (): Promise<TagWithCount[]> => {
+  const response = await api.get('/tags/');
+  return response.data;
+};
+
+/**
+ * Create a new tag
+ */
+export const createTag = async (data: CreateTagData): Promise<Tag> => {
+  const response = await api.post('/tags/', data);
+  return response.data;
+};
+
+/**
+ * Update an existing tag
+ */
+export const updateTag = async (id: number, data: UpdateTagData): Promise<Tag> => {
+  const response = await api.patch(`/tags/${id}/`, data);
+  return response.data;
+};
+
+/**
+ * Delete a tag (removes from all posts)
+ */
+export const deleteTag = async (id: number): Promise<void> => {
+  await api.delete(`/tags/${id}/`);
+};
+
+/**
+ * Get tag suggestions for autocomplete
+ */
+export const getTagSuggestions = async (query: string): Promise<TagWithCount[]> => {
+  const response = await api.get(`/tags/suggestions/?q=${encodeURIComponent(query)}`);
+  return response.data;
+};
+
+/**
+ * Bulk add tags to a post
+ */
+export const addTagsToPost = async (
+  postId: number,
+  tagIds: number[]
+): Promise<SavedPostDetail> => {
+  const response = await api.post(`/posts/${postId}/tags/`, { tag_ids: tagIds });
+  return response.data;
+};
+
+/**
+ * Remove a tag from a post
+ */
+export const removeTagFromPost = async (postId: number, tagId: number): Promise<void> => {
+  await api.delete(`/posts/${postId}/tags/${tagId}/`);
 };
 
 export default api;

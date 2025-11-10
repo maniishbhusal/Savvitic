@@ -418,7 +418,7 @@
   - `TagWithCountSerializer` (include post count)
 
 #### 4.1.3 Create API Endpoints
-- [ ] Create `tags/views.py`:
+- [x] Create `tags/views.py`:
   - `GET /api/tags/` - List user's tags (with post counts)
   - `POST /api/tags/` - Create tag
     - Validate: max 50 tags per user (FREE and PREMIUM)
@@ -430,30 +430,30 @@
     - Body: `{"tag_ids": [1, 2, 3]}`
   - `DELETE /api/posts/{post_id}/tags/{tag_id}/` - Remove tag from post
   - `GET /api/tags/suggestions/` - Tag autocomplete (search by name)
-- [ ] Create `tags/urls.py`
-- [ ] Include in main `config/urls.py`
+- [x] Create `tags/urls.py`
+- [x] Include in main `config/urls.py`
 
 #### 4.1.4 Update Posts Serializer
-- [ ] Update `posts/serializers.py`:
+- [x] Update `posts/serializers.py`:
   - Add `tags` field to `SavedPostDetailSerializer` (nested `TagSerializer`)
 
 #### 4.1.5 Tests
-- [ ] Create `tags/test_models.py`:
+- [x] Create `tags/test_models.py`:
   - Test unique constraint (user + name)
-- [ ] Create `tags/test_api.py`:
+- [x] Create `tags/test_api.py`:
   - Test CRUD operations
   - Test tag-post association
   - Test tag deletion (cascade to posts)
   - Test max tags limit
   - Test autocomplete
-- [ ] Run tests: `python -m pytest tags/`
+- [x] Run tests: `python -m pytest tags/`
 
-**Target:** 15+ tests passing (Total: 60+ tests)
+**Status:** ✅ All 47 tests passing (Total: 202 tests: 51 auth + 41 subscriptions + 63 posts + 47 tags)
 
 ### 4.2 Frontend: Tag Management UI
 
 #### 4.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - `getTags()` - List tags
   - `createTag(data)` - Create tag
   - `updateTag(id, data)` - Update tag
@@ -462,47 +462,58 @@
   - `removeTagFromPost(postId, tagId)` - Remove tag
 
 #### 4.2.2 Create Tag Components
-- [ ] Create `components/tags/TagBadge.tsx`:
+- [x] Create `components/tags/TagBadge.tsx`:
   - Pill shape with color background
   - Tag name
   - Optional close icon (for removal)
-- [ ] Create `components/tags/TagPicker.tsx`:
+- [x] Create `components/tags/TagPicker.tsx`:
   - Multi-select dropdown (use shadcn Command component)
   - Autocomplete as you type
   - Create new tag inline (if not exists)
   - Show selected tags as badges
-- [ ] Create `components/tags/TagManager.tsx`:
+- [x] Create `components/tags/TagManager.tsx`:
   - Modal/drawer for managing all tags
   - List all tags with post counts
   - Edit button (change name/color)
   - Delete button (with confirmation)
   - Color picker (use shadcn Popover + color swatches)
-- [ ] Create `components/tags/CreateTagDialog.tsx`:
+- [x] Create `components/tags/CreateTagDialog.tsx`:
   - Simple form: name + color picker
   - Validation: unique name, max length
   - Submit: Create tag
 
 #### 4.2.3 Integrate Tags in Posts
-- [ ] Update `PostCard.tsx`:
+- [x] Update `PostCard.tsx`:
   - Display tags as badges below title
   - Click badge to filter by tag
-- [ ] Update `PostDetail.tsx`:
+- [x] Update `PostDetail.tsx`:
   - Add TagPicker section
   - Allow adding/removing tags
   - Optimistic updates (React Query mutation)
-- [ ] Update `Sidebar.tsx`:
+- [x] Update `Sidebar.tsx`:
   - Add "Tags" section
   - List all tags with counts
   - Click to filter posts by tag
   - "+ Manage Tags" button (opens TagManager)
 
 #### 4.2.4 Tag Filtering
-- [ ] Update `PostsGrid.tsx` / `PostsList.tsx`:
+- [x] Update `PostsGrid.tsx` / `PostsList.tsx`:
   - Accept `selectedTag` prop
   - Filter posts by tag
   - Show "Showing posts tagged: [tag name]" header
 
+#### 4.2.5 React Query Hooks
+- [x] Create `hooks/useTags.ts`:
+  - `useTags()` - Fetch all tags
+  - `useCreateTag()` - Create tag mutation
+  - `useUpdateTag()` - Update tag mutation
+  - `useDeleteTag()` - Delete tag mutation
+  - `useAddTagsToPost()` - Add tags to post with optimistic updates
+  - `useRemoveTagFromPost()` - Remove tag from post with optimistic updates
+
 **Checkpoint:** ✅ Users can create tags, assign to posts, filter by tags
+
+**Status:** ✅ Phase 4.2 Complete - Frontend Tag Management fully implemented with all components and hooks
 
 ---
 

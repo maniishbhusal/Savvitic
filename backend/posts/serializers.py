@@ -4,6 +4,7 @@ Serializers for posts app.
 
 from rest_framework import serializers
 from .models import SavedPost, ImportJob
+from tags.serializers import TagSerializer
 
 
 class SavedPostSerializer(serializers.ModelSerializer):
@@ -48,8 +49,9 @@ class SavedPostSerializer(serializers.ModelSerializer):
 
 class SavedPostDetailSerializer(serializers.ModelSerializer):
     """
-    Serializer for SavedPost - Detail view with all fields including notes.
+    Serializer for SavedPost - Detail view with all fields including notes and tags.
     """
+    tags = TagSerializer(many=True, read_only=True)
 
     class Meta:
         model = SavedPost
@@ -69,6 +71,7 @@ class SavedPostDetailSerializer(serializers.ModelSerializer):
             "saved_at",
             "last_synced_at",
             "notes",
+            "tags",
             "is_deleted",
         ]
         read_only_fields = [

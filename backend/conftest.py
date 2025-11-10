@@ -97,6 +97,29 @@ def oauth_state(db):
 
 
 @pytest.fixture
+def saved_post(db, user):
+    """
+    Creates and returns a SavedPost for testing
+    """
+    from posts.models import SavedPost
+    from django.utils import timezone
+
+    return SavedPost.objects.create(
+        user=user,
+        reddit_post_id='test_post_123',
+        title='Test Post Title',
+        content='Test post content for testing',
+        author='test_author',
+        subreddit='test_subreddit',
+        post_type='text',
+        url='https://reddit.com/r/test/comments/123',
+        score=100,
+        num_comments=50,
+        reddit_created_at=timezone.now(),
+    )
+
+
+@pytest.fixture
 def mock_reddit_api(mocker):
     """
     Mocks Reddit API responses for testing OAuth flow

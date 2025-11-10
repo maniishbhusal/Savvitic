@@ -13,15 +13,20 @@ import {
   Download,
   Image as ImageIcon,
   Video,
+  Settings,
+  Tags,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePosts, useSubreddits } from '@/hooks/usePosts';
+import { useTags, useCreateTag, useUpdateTag, useDeleteTag } from '@/hooks/useTags';
+import { TagBadge, TagManager, CreateTagDialog } from '@/components/tags';
 import type { PostType } from '@/lib/api';
 
 export interface SidebarFilters {
   subreddit?: string;
   postType?: PostType;
-  tag?: string;
+  tagId?: number;
+  tagName?: string;
   unsorted?: boolean;
 }
 
@@ -62,10 +67,19 @@ export const PostsSidebar = ({
 }: PostsSidebarProps) => {
   const [isSubredditsOpen, setIsSubredditsOpen] = useState(true);
   const [isPostTypesOpen, setIsPostTypesOpen] = useState(false);
+  const [isTagsOpen, setIsTagsOpen] = useState(true);
+  const [isTagManagerOpen, setIsTagManagerOpen] = useState(false);
+  const [isCreateTagDialogOpen, setIsCreateTagDialogOpen] = useState(false);
 
   // Fetch data
   const { data: allPosts, isLoading: isLoadingPosts } = usePosts();
   const { data: subreddits, isLoading: isLoadingSubreddits } = useSubreddits();
+  const { data: tags = [], isLoading: isLoadingTags } = useTags();
+
+  // Tag mutations
+  const createTagMutation = useCreateTag();
+  const updateTagMutation = useUpdateTag();
+  const deleteTagMutation = useDeleteTag();
 
   // Calculate counts
   const totalPosts = allPosts?.count || 0;
@@ -122,12 +136,38 @@ export const PostsSidebar = ({
     onFilterChange({});
   };
 
-  const isFilterActive = (filterKey: keyof SidebarFilters, value?: string | PostType | boolean) => {
+  const isFilterActive = (filterKey: keyof SidebarFilters, value?: string | PostType | boolean | number) => {
     if (value === undefined) {
       // Check if any filter is active
       return Object.keys(filters).length === 0;
     }
     return filters[filterKey] === value;
+  };
+
+  // Tag handlers
+  const handleTagClick = (tagId: number, tagName: string) => {
+    handleFilterChange({
+      tagId: filters.tagId === tagId ? undefined : tagId,
+      tagName: filters.tagId === tagId ? undefined : tagName,
+      subreddit: undefined,
+      postType: undefined,
+    });
+  };
+
+  const handleCreateTag = async (name: string, color: string) => {
+    await createTagMutation.mutateAsync({ name, color });
+  };
+
+  const handleUpdateTag = async (tagId: number, name: string, color: string) => {
+    await updateTagMutation.mutateAsync({ id: tagId, data: { name, color } });
+  };
+
+  const handleDeleteTag = async (tagId: number) => {
+    await deleteTagMutation.mutateAsync(tagId);
+    // Clear tag filter if deleted tag was selected
+    if (filters.tagId === tagId) {
+      clearFilters();
+    }
   };
 
   const postTypeIcons: Record<PostType, React.ReactNode> = {
@@ -289,18 +329,86 @@ export const PostsSidebar = ({
             </CollapsibleContent>
           </Collapsible>
 
-          {/* By Tag - Phase 4 */}
-          <Button
-            variant="ghost"
-            className="w-full justify-start font-medium"
-            disabled
-          >
-            <Hash className="h-4 w-4 mr-2" />
-            By Tag
-            <Badge variant="outline" className="ml-auto text-xs">
-              Soon
-            </Badge>
-          </Button>
+          {/* By Tag */}
+          <Collapsible open={isTagsOpen} onOpenChange={setIsTagsOpen}>
+            <CollapsibleTrigger asChild>
+              <Button
+                variant="ghost"
+                className="w-full justify-start font-medium"
+              >
+                {isTagsOpen ? (
+                  <ChevronDown className="h-4 w-4 mr-2" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 mr-2" />
+                )}
+                <Tags className="h-4 w-4 mr-2" />
+                By Tag
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-1 pl-6 mt-1">
+              {isLoadingTags ? (
+                // Loading skeletons
+                Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-9 w-full" />
+                ))
+              ) : tags.length > 0 ? (
+                <>
+                  {tags.slice(0, 10).map((tag) => (
+                    <Button
+                      key={tag.id}
+                      variant={
+                        filters.tagId === tag.id ? 'secondary' : 'ghost'
+                      }
+                      className={cn(
+                        'w-full justify-start text-sm h-auto py-2',
+                        filters.tagId === tag.id &&
+                          'bg-secondary font-medium'
+                      )}
+                      onClick={() => handleTagClick(tag.id, tag.name)}
+                    >
+                      <TagBadge
+                        name={tag.name}
+                        color={tag.color}
+                        size="sm"
+                      />
+                      <Badge variant="outline" className="ml-auto text-xs">
+                        {tag.post_count}
+                      </Badge>
+                    </Button>
+                  ))}
+                  {tags.length > 10 && (
+                    <p className="text-xs text-muted-foreground py-2">
+                      +{tags.length - 10} more tags
+                    </p>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full mt-2"
+                    onClick={() => setIsTagManagerOpen(true)}
+                  >
+                    <Settings className="h-3.5 w-3.5 mr-2" />
+                    Manage Tags
+                  </Button>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground py-2">
+                    No tags yet
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setIsCreateTagDialogOpen(true)}
+                  >
+                    <Tags className="h-3.5 w-3.5 mr-2" />
+                    Create First Tag
+                  </Button>
+                </div>
+              )}
+            </CollapsibleContent>
+          </Collapsible>
 
           {/* Downloads - Phase 8 */}
           <Button
@@ -323,11 +431,32 @@ export const PostsSidebar = ({
           <strong>Coming Soon:</strong>
         </p>
         <ul className="text-xs text-muted-foreground mt-2 space-y-1 ml-4">
-          <li>• Tag management (Phase 4)</li>
           <li>• Media downloads (Phase 8)</li>
           <li>• Smart collections</li>
         </ul>
       </div>
+
+      {/* Tag Manager Modal */}
+      <TagManager
+        open={isTagManagerOpen}
+        onOpenChange={setIsTagManagerOpen}
+        tags={tags}
+        onCreateTag={() => {
+          setIsTagManagerOpen(false);
+          setIsCreateTagDialogOpen(true);
+        }}
+        onUpdateTag={handleUpdateTag}
+        onDeleteTag={handleDeleteTag}
+        isLoading={isLoadingTags}
+      />
+
+      {/* Create Tag Dialog */}
+      <CreateTagDialog
+        open={isCreateTagDialogOpen}
+        onOpenChange={setIsCreateTagDialogOpen}
+        onCreateTag={handleCreateTag}
+        existingTagNames={tags.map((t) => t.name)}
+      />
     </div>
   );
 };

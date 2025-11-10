@@ -102,7 +102,7 @@ Located: `backend/authentication/models.py`
 Located: `backend/posts/models.py`
 
 **SavedPost Model:**
-- Fields: `reddit_post_id` (unique), `title`, `content`, `author`, `subreddit`, `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `notes`, `is_deleted`
+- Fields: `reddit_post_id` (unique), `title`, `content`, `author`, `subreddit`, `post_type`, `url`, `thumbnail`, `score`, `num_comments`, `reddit_created_at`, `saved_at`, `notes`, `tags` (ManyToMany), `is_deleted`
 - Indexes: `[user, -saved_at]`, `[user, subreddit]`, `reddit_post_id`, `is_deleted`
 - Methods: `soft_delete()` - Soft delete posts instead of hard deletion
 
@@ -138,6 +138,29 @@ Located: `backend/posts/models.py`
 - `GET /api/posts/search/?q=query` - Search posts by title/content
 - `POST /api/posts/import/` - Trigger import (checks subscription limit)
 - `GET /api/posts/import/status/` - Get latest import job status
+
+### Tags System
+Located: `backend/tags/models.py`
+
+**Tag Model:**
+- Fields: `user`, `name` (max 50 chars), `color` (hex), `created_at`
+- Unique constraint: `user + name`
+- Index: `[user, name]`
+- Max 50 tags per user (FREE and PREMIUM)
+- Default colors: 10 predefined colors (Blue, Red, Green, etc.)
+
+**API Endpoints:**
+- `GET /api/tags/` - List user's tags with post counts
+- `POST /api/tags/` - Create tag (validates uniqueness, max limit)
+- `PATCH /api/tags/{id}/` - Update tag name or color
+- `DELETE /api/tags/{id}/` - Delete tag (removes from all posts)
+- `GET /api/tags/suggestions/?q=query` - Tag autocomplete search
+- `POST /api/posts/{post_id}/tags/` - Bulk add tags to post (`{"tag_ids": [1, 2]}`)
+- `DELETE /api/posts/{post_id}/tags/{tag_id}/` - Remove tag from post
+
+**Serializers:**
+- `TagSerializer` - Basic CRUD with validation
+- `TagWithCountSerializer` - Includes post count (excludes deleted posts)
 
 ### Subscription System
 Located: `backend/subscriptions/models.py`
@@ -192,6 +215,7 @@ Subscriptions (41 tests):
 - `api_client`, `authenticated_client` - API clients
 - `user` - User with auto-created FREE subscription
 - `user_with_reddit`, `user_with_expired_reddit_token` - User fixtures
+- `saved_post` - SavedPost for testing tags/posts
 - `mock_reddit_api` - Mocked Reddit responses
 
 **Important:** All users have auto-created subscriptions via signal. In tests, use `user.subscription` to access/modify subscription instead of creating new ones.
@@ -214,11 +238,16 @@ Posts (63 tests):
 - `test_tasks.py` - Celery import task, batch processing (11 tests)
 - `test_api.py` - API endpoints for posts (15 tests)
 
+Tags (47 tests):
+- `test_models.py` - Tag model, relationships, constraints (10 tests)
+- `test_api.py` - CRUD, post-tag associations, suggestions (37 tests)
+
 **Run Tests:**
 ```bash
-python -m pytest                    # All tests (155 tests: 51 auth + 41 subscriptions + 63 posts)
+python -m pytest                    # All tests (202 tests: 51 auth + 41 subscriptions + 63 posts + 47 tags)
 python -m pytest -v                 # Verbose
 python -m pytest -k "test_name"     # Specific test
+python -m pytest tags/              # Only tags tests (47 tests)
 python -m pytest posts/             # Only posts tests (63 tests)
 python -m pytest subscriptions/     # Only subscription tests (41 tests)
 ```

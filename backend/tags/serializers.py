@@ -39,6 +39,27 @@ class TagSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Tag name cannot exceed 50 characters")
         return value
 
+    def validate(self, attrs):
+        """Validate unique constraint for user + name"""
+        user = self.context['request'].user
+        name = attrs.get('name', '').strip()
+
+        # Check for duplicate tag name for this user (only on create)
+        if not self.instance:  # Creating new tag
+            if Tag.objects.filter(user=user, name=name).exists():
+                raise serializers.ValidationError({
+                    'name': 'You already have a tag with this name'
+                })
+
+        # Check for duplicate on update (if name is being changed)
+        elif 'name' in attrs and self.instance.name != name:
+            if Tag.objects.filter(user=user, name=name).exists():
+                raise serializers.ValidationError({
+                    'name': 'You already have a tag with this name'
+                })
+
+        return attrs
+
     def create(self, validated_data):
         """Create tag with authenticated user"""
         user = self.context['request'].user
