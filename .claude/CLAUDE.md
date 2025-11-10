@@ -57,10 +57,17 @@ cd backend
 python manage.py runserver          # Dev server (http://127.0.0.1:8000)
 python manage.py makemigrations     # Create migrations
 python manage.py migrate            # Apply migrations
-python -m pytest                    # Run all tests (92 tests: 51 auth + 41 subscriptions)
+python -m pytest                    # Run all tests (227+ tests with reminders)
 python -m pytest authentication/    # Run auth tests (51 tests)
 python -m pytest subscriptions/     # Run subscription tests (41 tests)
+python -m pytest reminders/         # Run reminders tests (25+ tests)
 ruff check . && ruff format .       # Lint and format
+
+# Celery (for background tasks and reminders)
+celery -A config worker -l info     # Start Celery worker
+celery -A config beat -l info       # Start Celery Beat (scheduled tasks)
+# Or run both together:
+celery -A config worker -B -l info  # Worker + Beat combined
 ```
 
 ### Frontend
@@ -90,7 +97,15 @@ npm run lint                        # Lint code
 ### Custom User Model
 Located: `backend/authentication/models.py`
 
-**Fields:** `reddit_id`, `reddit_access_token`, `reddit_refresh_token`, `reddit_token_expires_at`
+**Reddit OAuth Fields:**
+- `reddit_id` - Unique Reddit user ID
+- `reddit_access_token` - OAuth access token
+- `reddit_refresh_token` - OAuth refresh token
+- `reddit_token_expires_at` - Token expiration timestamp
+
+**Email Notification Fields (for Reminders):**
+- `notification_email` - Optional email for reminder notifications (not required for signup)
+- `email_notifications_enabled` - Boolean to enable/disable email notifications
 
 **Properties:** `has_reddit_auth`, `is_reddit_token_expired`, `needs_reddit_token_refresh`
 
@@ -185,6 +200,104 @@ Located: `backend/subscriptions/models.py`
 
 **Auto-Creation:** UserSubscription automatically created when User is created (via signal)
 
+### Reminders System
+Located: `backend/reminders/models.py`
+
+**Overview:**
+Hybrid notification system combining in-app notifications (primary) and optional email notifications (progressive profiling). Reddit OAuth doesn't provide emails, so email collection is optional and prompted after first reminder creation.
+
+**Reminder Model:**
+- **Core Fields:** `user`, `post` (FK to SavedPost), `reminder_date`, `message` (max 500 chars)
+- **Status Fields:** `is_triggered`, `is_read`, `is_snoozed`, `email_sent_at`
+- **Timestamps:** `triggered_at`, `read_at`, `created_at`, `updated_at`
+- **Indexes:** `[user, reminder_date]`, `[is_triggered, reminder_date]`, `[user, is_triggered, is_read]`
+- **Methods:**
+  - `mark_as_triggered()` - Mark reminder as triggered with timestamp
+  - `mark_as_read()` - Mark as read (for in-app notifications)
+  - `mark_email_sent()` - Track email delivery
+
+**User Model Email Fields** (added to `authentication/models.py`):
+- `notification_email` - Optional email for reminders (not required for signup)
+- `email_notifications_enabled` - Boolean flag to enable email notifications
+
+**Celery Task Architecture (CRITICAL - Precise Timing):**
+
+The system uses **individual task scheduling** for each reminder instead of periodic checks to ensure exact timing:
+
+```python
+# Schedule individual task at exact time (reminders/tasks.py)
+def schedule_reminder(reminder):
+    """Schedule task to trigger at exact reminder_date"""
+    result = trigger_single_reminder.apply_async(
+        args=[reminder.id],
+        eta=reminder.reminder_date,  # Exact trigger time
+        task_id=f"reminder_{reminder.id}_{reminder.reminder_date.timestamp()}",
+    )
+    return result.id
+
+# Revoke task when reminder updated/deleted
+def revoke_reminder_task(reminder):
+    """Cancel scheduled task"""
+    from celery import current_app
+    task_id = f"reminder_{reminder.id}_{reminder.reminder_date.timestamp()}"
+    current_app.control.revoke(task_id, terminate=True)
+
+@shared_task(bind=True, max_retries=3)
+def trigger_single_reminder(self, reminder_id):
+    """Trigger at exact scheduled time"""
+    reminder = Reminder.objects.select_related("user", "post").get(id=reminder_id)
+    if not reminder.is_triggered:
+        reminder.mark_as_triggered()
+        # Send email if configured
+        if reminder.user.notification_email and reminder.user.email_notifications_enabled:
+            send_reminder_email.delay(reminder_id)
+
+# Fallback safety net (runs every 15 minutes via Celery Beat)
+@shared_task
+def cleanup_missed_reminders():
+    """Catch any missed reminders due to system failures"""
+    missed = Reminder.objects.filter(is_triggered=False, reminder_date__lte=now())
+    for reminder in missed:
+        trigger_single_reminder.delay(reminder.id)
+```
+
+**Why This Approach:**
+- **Problem:** Periodic checks every 15 minutes cause 5-15 minute delays
+- **Solution:** Each reminder schedules its own task with `apply_async(eta=reminder_date)`
+- **Fallback:** 15-minute periodic task catches missed reminders (safety net only)
+- **Task Lifecycle:** Create → Schedule task → Update/Delete → Revoke old task → Reschedule if updated
+
+**API Endpoints:**
+- `GET /api/reminders/` - List reminders (filters: upcoming/triggered/all, paginated 20/page)
+- `POST /api/reminders/` - Create reminder (checks subscription limit, schedules task)
+- `GET /api/reminders/{id}/` - Get reminder details
+- `PATCH /api/reminders/{id}/` - Update reminder (reschedules task if date changed)
+- `DELETE /api/reminders/{id}/` - Delete reminder (revokes scheduled task)
+- `POST /api/reminders/{id}/mark-read/` - Mark as read (for in-app notifications)
+- `GET /api/reminders/unread-count/` - Get count of unread triggered reminders (for badge)
+
+**Serializers:**
+- `ReminderSerializer` - Basic CRUD with validation (future date check)
+- `ReminderListSerializer` - List view with nested post info (optimized)
+- `ReminderDetailSerializer` - Full details with all timestamps
+
+**Email Templates:**
+- `reminders/templates/email/reminder.html` - Professional HTML email with responsive design
+- `reminders/templates/email/reminder.txt` - Plain text fallback
+- Context: `username`, `post_title`, `post_subreddit`, `post_url`, `custom_message`, `dashboard_link`, `settings_link`
+
+**Subscription Limits:**
+- FREE: 1 active reminder
+- PREMIUM: Unlimited reminders
+- Enforced via `@require_reminders_limit` decorator on create endpoint
+- Counts tracked via `subscription.increment_reminders_count()` / `decrement_reminders_count()`
+
+**Frontend Integration (Pending):**
+- In-app: Bell icon with badge count → Notification panel → List of triggered reminders
+- Email collection: Modal after first reminder created (progressive profiling)
+- Notification preferences: Toggle email notifications in settings
+- Reminder management: Create/edit/delete reminders from PostCard and PostDetail
+
 ### Frontend Architecture
 
 **Files:**
@@ -242,11 +355,17 @@ Tags (47 tests):
 - `test_models.py` - Tag model, relationships, constraints (10 tests)
 - `test_api.py` - CRUD, post-tag associations, suggestions (37 tests)
 
+Reminders (25+ tests - pending implementation):
+- `test_models.py` - Reminder model, status tracking, methods (5 tests)
+- `test_api.py` - CRUD endpoints, subscription limits, filters (12 tests)
+- `test_tasks.py` - Task scheduling, triggering, email sending (8+ tests)
+
 **Run Tests:**
 ```bash
-python -m pytest                    # All tests (202 tests: 51 auth + 41 subscriptions + 63 posts + 47 tags)
+python -m pytest                    # All tests (227+ tests when reminders tests added)
 python -m pytest -v                 # Verbose
 python -m pytest -k "test_name"     # Specific test
+python -m pytest reminders/         # Only reminders tests (25+ tests)
 python -m pytest tags/              # Only tags tests (47 tests)
 python -m pytest posts/             # Only posts tests (63 tests)
 python -m pytest subscriptions/     # Only subscription tests (41 tests)
@@ -313,6 +432,151 @@ class CreateReminderView(APIView):
 ```python
 if not request.user.subscription.can_import_more_posts(count=batch_size):
     raise UsageLimitExceeded(limit_type='posts')
+```
+
+### Creating and Managing Reminders
+
+**Creating a reminder with precise task scheduling:**
+```python
+from reminders.tasks import schedule_reminder
+from reminders.serializers import ReminderSerializer
+from subscriptions.decorators import require_reminders_limit
+
+class ReminderListCreateView(APIView):
+    @require_reminders_limit
+    def post(self, request):
+        """Create reminder and schedule exact-time task"""
+        serializer = ReminderSerializer(data=request.data, context={"request": request})
+
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+
+        # Save reminder
+        reminder = serializer.save(user=request.user)
+
+        # Increment subscription count
+        request.user.subscription.increment_reminders_count()
+
+        # Schedule Celery task for exact trigger time
+        task_id = schedule_reminder(reminder)
+
+        logger.info(
+            f"Scheduled reminder {reminder.id} for {reminder.reminder_date}",
+            extra={"user_id": request.user.id, "task_id": task_id}
+        )
+
+        return Response(ReminderDetailSerializer(reminder).data, status=201)
+```
+
+**Updating a reminder (reschedules task if date changed):**
+```python
+from reminders.tasks import schedule_reminder, revoke_reminder_task
+
+def patch(self, request, reminder_id):
+    """Update reminder and reschedule if needed"""
+    reminder = Reminder.objects.get(id=reminder_id, user=request.user)
+
+    # Store old date to detect changes
+    old_date = reminder.reminder_date
+    new_date = request.data.get("reminder_date")
+
+    # Update reminder
+    serializer = ReminderSerializer(reminder, data=request.data, partial=True)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+
+    updated_reminder = serializer.save()
+
+    # If date changed, reschedule task
+    if new_date and str(old_date) != str(new_date):
+        # Cancel old scheduled task
+        revoke_reminder_task(reminder)
+
+        # Reset triggered status if needed
+        if updated_reminder.is_triggered:
+            updated_reminder.is_triggered = False
+            updated_reminder.triggered_at = None
+            updated_reminder.save(update_fields=["is_triggered", "triggered_at"])
+
+        # Schedule new task with updated date
+        schedule_reminder(updated_reminder)
+
+    return Response(ReminderDetailSerializer(updated_reminder).data)
+```
+
+**Deleting a reminder (revokes scheduled task):**
+```python
+def delete(self, request, reminder_id):
+    """Delete reminder and cancel scheduled task"""
+    reminder = Reminder.objects.get(id=reminder_id, user=request.user)
+
+    # Revoke scheduled Celery task before deleting
+    revoke_reminder_task(reminder)
+
+    # Delete reminder
+    reminder.delete()
+
+    # Decrement subscription count
+    request.user.subscription.decrement_reminders_count()
+
+    return Response(status=204)
+```
+
+**Triggering reminders (Celery task):**
+```python
+from celery import shared_task
+from reminders.models import Reminder
+
+@shared_task(bind=True, max_retries=3)
+def trigger_single_reminder(self, reminder_id):
+    """
+    Triggered automatically at reminder_date via apply_async(eta=...).
+    This provides precise timing instead of periodic checks.
+    """
+    try:
+        reminder = Reminder.objects.select_related("user", "post").get(id=reminder_id)
+
+        # Skip if already triggered
+        if reminder.is_triggered:
+            return
+
+        # Mark as triggered
+        reminder.mark_as_triggered()
+
+        # Send email if user has email notifications enabled
+        if reminder.user.notification_email and reminder.user.email_notifications_enabled:
+            send_reminder_email.delay(reminder_id)
+
+        logger.info(f"Triggered reminder {reminder_id} for user {reminder.user.id}")
+
+    except Reminder.DoesNotExist:
+        logger.warning(f"Reminder {reminder_id} not found (may have been deleted)")
+    except Exception as e:
+        logger.error(f"Error triggering reminder: {str(e)}", exc_info=True)
+        # Retry with exponential backoff
+        raise self.retry(exc=e, countdown=60 * (2 ** self.request.retries))
+```
+
+**Querying reminders efficiently:**
+```python
+# Get unread triggered reminders for notification badge
+unread_count = Reminder.objects.filter(
+    user=request.user,
+    is_triggered=True,
+    is_read=False
+).count()
+
+# Get upcoming reminders with post details
+upcoming = Reminder.objects.filter(
+    user=request.user,
+    is_triggered=False
+).select_related("user", "post").order_by("reminder_date")[:10]
+
+# Get all reminders for a specific post
+post_reminders = Reminder.objects.filter(
+    user=request.user,
+    post_id=post_id
+).order_by("-reminder_date")
 ```
 
 ### Building Reddit API Features
@@ -459,14 +723,27 @@ const PostDetail = ({ postId }: { postId: number }) => {
 
 ### Backend (.env)
 ```
-REDDIT_CLIENT_ID=<your_client_id>
-REDDIT_CLIENT_SECRET=<your_client_secret>
-REDDIT_REDIRECT_URI=http://127.0.0.1:8000/api/auth/reddit/callback/
-FRONTEND_URL=http://localhost:8080
+# Django
 SECRET_KEY=<django_secret_key>
 DEBUG=True
 ALLOWED_HOSTS=localhost,127.0.0.1
 CORS_ALLOWED_ORIGINS=http://localhost:8080
+
+# Reddit OAuth
+REDDIT_CLIENT_ID=<your_client_id>
+REDDIT_CLIENT_SECRET=<your_client_secret>
+REDDIT_REDIRECT_URI=http://127.0.0.1:8000/api/auth/reddit/callback/
+
+# Frontend
+FRONTEND_URL=http://localhost:8080
+
+# Email (for reminders - development uses console backend)
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+DEFAULT_FROM_EMAIL=Savvitic <noreply@savvitic.com>
+
+# Celery & Redis (for background tasks and reminders)
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
 ```
 
 ### Frontend (.env)
@@ -482,6 +759,10 @@ VITE_API_URL=http://localhost:8000/api
 4. **Don't** make API calls in loops - batch or use joins
 5. **Don't** ignore database migrations - create after model changes
 6. **Don't** use `.get()` without try/except - use `.filter().first()`
+7. **Don't** forget to revoke Celery tasks when updating/deleting reminders - causes duplicate triggers
+8. **Don't** use periodic checks for time-sensitive tasks - use `apply_async(eta=...)` for precise timing
+9. **Don't** forget to increment/decrement subscription counts when creating/deleting reminders
+10. **Don't** send emails without checking `email_notifications_enabled` flag
 
 ## Production Checklist
 

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Savvitic Reminder</title>
+    <style>
+        /* Reset styles */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333333;
+            background-color: #f4f4f4;
+        }
+
+        /* Container */
+        .email-container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #ffffff;
+        }
+
+        /* Header */
+        .header {
+            background-color: #1a1a1a;
+            padding: 30px 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0;
+            color: #ffffff;
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        /* Content */
+        .content {
+            padding: 40px 30px;
+        }
+
+        .greeting {
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: #333333;
+        }
+
+        .reminder-box {
+            background-color: #f8f9fa;
+            border-left: 4px solid #007bff;
+            padding: 20px;
+            margin: 25px 0;
+            border-radius: 4px;
+        }
+
+        .post-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1a1a1a;
+            margin: 0 0 10px 0;
+            line-height: 1.4;
+        }
+
+        .post-meta {
+            font-size: 14px;
+            color: #666666;
+            margin-bottom: 15px;
+        }
+
+        .subreddit {
+            display: inline-block;
+            background-color: #e9ecef;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            color: #495057;
+            font-weight: 500;
+        }
+
+        .custom-message {
+            background-color: #fff3cd;
+            border-left: 4px solid: #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+
+        .custom-message-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #856404;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        .custom-message-text {
+            font-size: 15px;
+            color: #333333;
+            margin: 0;
+            line-height: 1.5;
+        }
+
+        /* Buttons */
+        .button-container {
+            margin: 30px 0;
+            text-align: center;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 14px 28px;
+            margin: 5px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 15px;
+            transition: background-color 0.3s ease;
+        }
+
+        .button-primary {
+            background-color: #007bff;
+            color: #ffffff !important;
+        }
+
+        .button-primary:hover {
+            background-color: #0056b3;
+        }
+
+        .button-secondary {
+            background-color: #6c757d;
+            color: #ffffff !important;
+        }
+
+        .button-secondary:hover {
+            background-color: #545b62;
+        }
+
+        /* Footer */
+        .footer {
+            background-color: #f8f9fa;
+            padding: 30px 20px;
+            text-align: center;
+            border-top: 1px solid #dee2e6;
+        }
+
+        .footer-text {
+            font-size: 13px;
+            color: #6c757d;
+            margin: 5px 0;
+        }
+
+        .footer-link {
+            color: #007bff;
+            text-decoration: none;
+        }
+
+        .footer-link:hover {
+            text-decoration: underline;
+        }
+
+        /* Responsive */
+        @media only screen and (max-width: 600px) {
+            .content {
+                padding: 30px 20px;
+            }
+
+            .post-title {
+                font-size: 18px;
+            }
+
+            .button {
+                display: block;
+                margin: 10px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="email-container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🔔 Savvitic Reminder</h1>
+        </div>
+
+        <!-- Content -->
+        <div class="content">
+            <p class="greeting">Hi {{ username }},</p>
+
+            <p>You asked to be reminded about this Reddit post:</p>
+
+            <!-- Reminder Box -->
+            <div class="reminder-box">
+                <h2 class="post-title">{{ post_title }}</h2>
+                <div class="post-meta">
+                    <span class="subreddit">r/{{ post_subreddit }}</span>
+                </div>
+            </div>
+
+            <!-- Custom Message (if provided) -->
+            {% if custom_message %}
+            <div class="custom-message">
+                <div class="custom-message-label">Your Note:</div>
+                <p class="custom-message-text">{{ custom_message }}</p>
+            </div>
+            {% endif %}
+
+            <!-- Action Buttons -->
+            <div class="button-container">
+                <a href="{{ dashboard_link }}" class="button button-primary">View in Savvitic</a>
+                <a href="{{ post_url }}" class="button button-secondary">View on Reddit</a>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p class="footer-text">
+                Manage your notification preferences in
+                <a href="{{ settings_link }}" class="footer-link">Settings</a>
+            </p>
+            <p class="footer-text">
+                This reminder was sent by <strong>Savvitic</strong> &mdash;
+                Your Reddit saved posts manager
+            </p>
+            <p class="footer-text" style="margin-top: 15px; font-size: 12px;">
+                &copy; {{ "now"|date:"Y" }} Savvitic. All rights reserved.
+            </p>
+        </div>
+    </div>
+</body>
+</html>

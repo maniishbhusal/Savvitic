@@ -574,7 +574,7 @@
 - [x] Include in main `config/urls.py`: `path('api/reminders/', include('reminders.urls'))`
 
 #### 5.1.5 Email Templates
-- [ ] Create `reminders/templates/email/reminder.html`:
+- [x] Create `reminders/templates/email/reminder.html`:
   - Subject: "[Savvitic] Reminder: {post_title}"
   - Body sections:
     - Greeting: "Hi {username},"
@@ -583,29 +583,18 @@
     - CTA buttons: "View in Savvitic" (dashboard link), "View on Reddit" (reddit link)
     - Footer: "Manage your notification preferences" (settings link)
   - Responsive design (mobile-friendly)
-- [ ] Create `reminders/templates/email/reminder.txt` (plain text version)
+- [x] Create `reminders/templates/email/reminder.txt` (plain text version)
   - Same content, text-only format
   - Include all links as full URLs
 
 #### 5.1.6 Celery Task for Triggering Reminders
-- [ ] Create `reminders/tasks.py`:
-  - Task: `trigger_due_reminders()`
-    - Query: `Reminder.objects.filter(is_triggered=False, reminder_date__lte=now())`
-    - Use `select_related('user', 'post')` for optimization
-    - Loop through reminders:
-      - Mark `is_triggered=True`, set `triggered_at=now()`
-      - If user has `notification_email` AND `email_notifications_enabled=True`:
-        - Call `send_reminder_email.delay(reminder.id)`
-      - Log trigger event (INFO level)
-    - Schedule: Celery Beat (every 15 minutes) - already configured
-  - Task: `send_reminder_email(reminder_id)`
-    - Get reminder with `select_related('user', 'post')`
-    - Render email template (HTML + plain text)
-    - Send via Django email backend
-    - Mark `email_sent_at=now()`
-    - Log success (INFO) or failure (ERROR with `exc_info=True`)
-    - Retry: 3 attempts with exponential backoff
-- [ ] Verify Celery Beat schedule in `config/celery.py` includes `trigger_due_reminders`
+- [x] Create `reminders/tasks.py`:
+  - Task: `trigger_single_reminder(reminder_id)` - Triggers at exact eta=reminder_date
+  - Task: `send_reminder_email(reminder_id)` - Sends email with retries
+  - Task: `cleanup_missed_reminders()` - Fallback safety net (every 15 min)
+  - Helper: `schedule_reminder(reminder)` - Schedules task with apply_async(eta)
+  - Helper: `revoke_reminder_task(reminder)` - Revokes scheduled task
+- [x] Verify Celery Beat schedule in `config/celery.py` includes `cleanup_missed_reminders`
 
 #### 5.1.7 Tests
 - [ ] Create `reminders/test_models.py` (5 tests):
