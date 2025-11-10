@@ -5,3 +5,9 @@ export { ReminderForm } from './ReminderForm';
 export { RemindersList } from './RemindersList';
 export { ReminderBadge } from './ReminderBadge';
 export { CreateReminderDialog } from './CreateReminderDialog';
+export {
+  EmailCollectionModal,
+  shouldShowEmailPrompt,
+  resetEmailPrompt,
+} from './EmailCollectionModal';
+export { NotificationPreferences } from './NotificationPreferences';

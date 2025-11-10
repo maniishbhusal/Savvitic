@@ -796,33 +796,53 @@
   - Used in PostDetail component
 
 #### 5.2.6 Email Collection (Progressive Profiling)
-- [ ] Create `components/reminders/EmailCollectionModal.tsx`:
+- [x] Create `components/reminders/EmailCollectionModal.tsx`:
   - Dialog (shadcn Dialog)
   - Trigger: Auto-open after first reminder created (check localStorage: `email_prompt_shown`)
   - Content:
     - Title: "Want Email Reminders Too?"
     - Description: "Get notified even when you're not using Savvitic. We'll send an email when your reminder is due."
-    - Benefits list:
+    - Benefits list with Check icons:
       - ✅ Never miss a reminder
       - ✅ Works even when offline
       - ✅ Completely optional
-    - Email input (validates format)
+    - Email input (validates format with regex)
     - Checkbox: "Send me email reminders" (default: checked)
   - Buttons:
-    - "Enable Email Reminders" (primary) - Saves email + enabled=true
+    - "Enable Email Reminders" (primary) - Saves email + enabled=true via API
     - "Skip" (secondary) - Closes modal, sets localStorage flag
-  - On submit: Call API to update user email preferences
-  - Success: Toast "Email reminders enabled!"
+  - On submit: Calls `updateNotificationEmail` API
+  - Success: Toast "Email reminders enabled!" with description
+  - Helper functions: `shouldShowEmailPrompt()`, `resetEmailPrompt()`
   - Note: "You can change this anytime in Settings"
-- [ ] Create `components/reminders/NotificationPreferences.tsx`:
-  - Section in Settings page (create later if not exists)
+- [x] Create `components/reminders/NotificationPreferences.tsx`:
+  - Card component for Settings page
   - Fields:
-    - Email input (current email or empty)
-    - Toggle: "Enable email reminders"
-    - Button: "Send test email" (sends test reminder)
-  - Save button: Updates user preferences
-  - Success: Toast "Preferences saved!"
+    - Email input (current email or empty) with validation
+    - Switch toggle: "Enable email reminders"
+    - Button: "Send test email" (placeholder implementation)
+  - Save button: Updates user preferences via API
+  - Success: Toast "Preferences saved!" with contextual description
   - Info text: "Email reminders are sent in addition to in-app notifications"
+  - Loading states for save and test email actions
+  - Tracks changes to enable/disable save button
+  - Error handling with user-friendly messages
+
+**TODO for Production:**
+- [ ] **Implement Test Email Backend Endpoint**
+  - Create endpoint: `POST /api/reminders/send-test-email/`
+  - Accepts: `{ "email": "user@example.com" }`
+  - Sends a test reminder email to verify email configuration
+  - Returns: `{ "success": true, "message": "Test email sent" }`
+  - Update `NotificationPreferences.tsx` line ~94: Replace placeholder with actual API call
+  ```typescript
+  // Replace this:
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  // With this:
+  await api.post('/reminders/send-test-email/', { email: email.trim() });
+  ```
+  - Add test in `backend/reminders/test_api.py`
 
 #### 5.2.7 Integrate Reminders in Existing Components
 - [ ] Update `components/posts/PostCard.tsx`:
