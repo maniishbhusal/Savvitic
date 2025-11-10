@@ -545,13 +545,13 @@
 - [x] Apply migration: `python manage.py migrate`
 
 #### 5.1.3 Create Serializers
-- [ ] Create `reminders/serializers.py`:
+- [x] Create `reminders/serializers.py`:
   - `ReminderSerializer` (basic CRUD with validation)
   - `ReminderListSerializer` (include post title, subreddit, thumbnail)
   - `ReminderDetailSerializer` (full post details nested)
 
 #### 5.1.4 Create API Endpoints
-- [ ] Create `reminders/views.py`:
+- [x] Create `reminders/views.py`:
   - `GET /api/reminders/` - List user's reminders
     - Query params: `filter` (upcoming/triggered/all), `limit`, `offset`
     - Use `select_related('user', 'post')` for optimization
@@ -570,8 +570,8 @@
     - Set `is_read=True`, `read_at=now()`
   - `GET /api/reminders/unread-count/` - Get unread count for badge
     - Return: `{"unread_count": 5}`
-- [ ] Create `reminders/urls.py`
-- [ ] Include in main `config/urls.py`: `path('api/reminders/', include('reminders.urls'))`
+- [x] Create `reminders/urls.py`
+- [x] Include in main `config/urls.py`: `path('api/reminders/', include('reminders.urls'))`
 
 #### 5.1.5 Email Templates
 - [ ] Create `reminders/templates/email/reminder.html`:

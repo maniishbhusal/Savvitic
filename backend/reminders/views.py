@@ -1,3 +1,371 @@
-from django.shortcuts import render
+import logging
+from rest_framework import status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from django.utils import timezone
+from django.db.models import Q
 
-# Create your views here.
+from .models import Reminder
+from .serializers import (
+    ReminderSerializer,
+    ReminderListSerializer,
+    ReminderDetailSerializer,
+)
+from subscriptions.decorators import require_reminders_limit
+from subscriptions.exceptions import UsageLimitExceeded
+
+logger = logging.getLogger(__name__)
+
+
+class ReminderListCreateView(APIView):
+    """
+    GET /api/reminders/ - List user's reminders with optional filters
+    POST /api/reminders/ - Create a new reminder (with subscription limit check)
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """
+        List user's reminders with optional filtering.
+
+        Query params:
+        - filter: 'upcoming', 'triggered', or 'all' (default: 'all')
+        - limit: number of results (default: 20)
+        - offset: pagination offset (default: 0)
+        """
+        try:
+            # Get query parameters
+            filter_type = request.query_params.get("filter", "all")
+            limit = int(request.query_params.get("limit", 20))
+            offset = int(request.query_params.get("offset", 0))
+
+            # Base queryset: user's reminders only
+            queryset = Reminder.objects.filter(user=request.user).select_related(
+                "user", "post"
+            )
+
+            # Apply filters
+            if filter_type == "upcoming":
+                queryset = queryset.filter(is_triggered=False)
+            elif filter_type == "triggered":
+                queryset = queryset.filter(is_triggered=True)
+            # 'all' returns everything (no additional filter)
+
+            # Order by reminder_date (descending - most recent first)
+            queryset = queryset.order_by("-reminder_date")
+
+            # Get total count before pagination
+            total_count = queryset.count()
+
+            # Apply pagination
+            reminders = queryset[offset : offset + limit]
+
+            # Serialize
+            serializer = ReminderListSerializer(reminders, many=True)
+
+            logger.info(
+                f"User {request.user.id} listed reminders",
+                extra={
+                    "user_id": request.user.id,
+                    "filter": filter_type,
+                    "count": len(serializer.data),
+                },
+            )
+
+            return Response(
+                {
+                    "count": total_count,
+                    "limit": limit,
+                    "offset": offset,
+                    "results": serializer.data,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except ValueError as e:
+            logger.warning(
+                f"Invalid pagination parameters: {str(e)}",
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Invalid limit or offset parameter", "code": "INVALID_PARAMS"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception as e:
+            logger.error(
+                f"Error listing reminders: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to retrieve reminders", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+    @require_reminders_limit
+    def post(self, request):
+        """
+        Create a new reminder.
+
+        Checks subscription limits before creating.
+        Increments reminders_count on success.
+        """
+        try:
+            # Create serializer with request context
+            serializer = ReminderSerializer(
+                data=request.data, context={"request": request}
+            )
+
+            if not serializer.is_valid():
+                logger.warning(
+                    f"Invalid reminder data: {serializer.errors}",
+                    extra={"user_id": request.user.id},
+                )
+                return Response(
+                    serializer.errors, status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Save reminder with user
+            reminder = serializer.save(user=request.user)
+
+            # Increment subscription reminders count
+            request.user.subscription.increment_reminders_count()
+
+            # Return detailed reminder with post info
+            response_serializer = ReminderDetailSerializer(reminder)
+
+            logger.info(
+                f"User {request.user.id} created reminder {reminder.id}",
+                extra={
+                    "user_id": request.user.id,
+                    "reminder_id": reminder.id,
+                    "post_id": reminder.post.id,
+                    "reminder_date": reminder.reminder_date.isoformat(),
+                },
+            )
+
+            return Response(
+                response_serializer.data, status=status.HTTP_201_CREATED
+            )
+
+        except UsageLimitExceeded as e:
+            # Already logged by decorator
+            return Response(
+                {"error": str(e), "code": "LIMIT_EXCEEDED"},
+                status=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+        except Exception as e:
+            logger.error(
+                f"Error creating reminder: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to create reminder", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class ReminderDetailView(APIView):
+    """
+    GET /api/reminders/{id}/ - Get reminder details
+    PATCH /api/reminders/{id}/ - Update reminder
+    DELETE /api/reminders/{id}/Delete reminder
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self, reminder_id, user):
+        """Get reminder and verify ownership"""
+        try:
+            reminder = Reminder.objects.select_related("user", "post").get(
+                id=reminder_id, user=user
+            )
+            return reminder
+        except Reminder.DoesNotExist:
+            return None
+
+    def get(self, request, reminder_id):
+        """Get reminder details"""
+        reminder = self.get_object(reminder_id, request.user)
+
+        if not reminder:
+            return Response(
+                {"error": "Reminder not found", "code": "NOT_FOUND"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = ReminderDetailSerializer(reminder)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def patch(self, request, reminder_id):
+        """
+        Update reminder (date and/or message).
+
+        If reminder_date is changed, resets is_triggered to False.
+        """
+        reminder = self.get_object(reminder_id, request.user)
+
+        if not reminder:
+            return Response(
+                {"error": "Reminder not found", "code": "NOT_FOUND"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            # Check if reminder_date is being changed
+            old_date = reminder.reminder_date
+            new_date = request.data.get("reminder_date")
+
+            # Update reminder
+            serializer = ReminderSerializer(
+                reminder,
+                data=request.data,
+                partial=True,
+                context={"request": request},
+            )
+
+            if not serializer.is_valid():
+                return Response(
+                    serializer.errors, status=status.HTTP_400_BAD_REQUEST
+                )
+
+            updated_reminder = serializer.save()
+
+            # If date changed and reminder was triggered, reset is_triggered
+            if new_date and str(old_date) != str(new_date):
+                if updated_reminder.is_triggered:
+                    updated_reminder.is_triggered = False
+                    updated_reminder.triggered_at = None
+                    updated_reminder.save(
+                        update_fields=["is_triggered", "triggered_at"]
+                    )
+
+            logger.info(
+                f"User {request.user.id} updated reminder {reminder_id}",
+                extra={
+                    "user_id": request.user.id,
+                    "reminder_id": reminder_id,
+                    "date_changed": new_date is not None,
+                },
+            )
+
+            response_serializer = ReminderDetailSerializer(updated_reminder)
+            return Response(response_serializer.data, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(
+                f"Error updating reminder {reminder_id}: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to update reminder", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+    def delete(self, request, reminder_id):
+        """Delete reminder and decrement subscription count"""
+        reminder = self.get_object(reminder_id, request.user)
+
+        if not reminder:
+            return Response(
+                {"error": "Reminder not found", "code": "NOT_FOUND"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            reminder.delete()
+
+            # Decrement subscription reminders count
+            request.user.subscription.decrement_reminders_count()
+
+            logger.info(
+                f"User {request.user.id} deleted reminder {reminder_id}",
+                extra={"user_id": request.user.id, "reminder_id": reminder_id},
+            )
+
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        except Exception as e:
+            logger.error(
+                f"Error deleting reminder {reminder_id}: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to delete reminder", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class MarkReminderReadView(APIView):
+    """
+    POST /api/reminders/{id}/mark-read/ - Mark reminder as read
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, reminder_id):
+        """Mark reminder as read"""
+        try:
+            reminder = Reminder.objects.get(id=reminder_id, user=request.user)
+
+            if not reminder.is_read:
+                reminder.mark_as_read()
+
+                logger.info(
+                    f"User {request.user.id} marked reminder {reminder_id} as read",
+                    extra={"user_id": request.user.id, "reminder_id": reminder_id},
+                )
+
+            serializer = ReminderDetailSerializer(reminder)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        except Reminder.DoesNotExist:
+            return Response(
+                {"error": "Reminder not found", "code": "NOT_FOUND"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            logger.error(
+                f"Error marking reminder {reminder_id} as read: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to mark reminder as read", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class UnreadCountView(APIView):
+    """
+    GET /api/reminders/unread-count/ - Get count of unread triggered reminders
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get unread reminder count for notification badge"""
+        try:
+            unread_count = Reminder.objects.filter(
+                user=request.user, is_triggered=True, is_read=False
+            ).count()
+
+            return Response(
+                {"unread_count": unread_count}, status=status.HTTP_200_OK
+            )
+
+        except Exception as e:
+            logger.error(
+                f"Error getting unread count: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id},
+            )
+            return Response(
+                {"error": "Failed to get unread count", "code": "SERVER_ERROR"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
