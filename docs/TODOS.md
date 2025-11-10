@@ -738,54 +738,61 @@
   - Unread indicator (blue dot + semibold text + primary background tint)
 
 #### 5.2.4 Reminder Form Component
-- [ ] Create `components/reminders/ReminderForm.tsx`:
+- [x] Create `components/reminders/ReminderForm.tsx`:
   - Form fields:
-    - Date picker (shadcn Calendar in Popover)
-    - Time picker (shadcn Select or Input)
+    - Date picker (shadcn Calendar in Popover) - disables past dates
+    - Time picker (shadcn Select) - 48 options (every 30 minutes)
     - Combined datetime validation (must be future)
-    - Message textarea (optional, max 500 chars, counter)
+    - Message textarea (optional, max 500 chars with counter)
   - Validation:
-    - Date/time must be in future
-    - Show error if past date selected
+    - Date/time must be in future (real-time validation with useEffect)
+    - Shows error if past date/time selected
+    - Preview of selected datetime below time picker
   - Limit warning for FREE users:
-    - Show alert if user has 0 reminders left
-    - "Upgrade to Premium for unlimited reminders" CTA
-  - Submit button: "Set Reminder" (disabled if invalid or limit reached)
+    - Alert shown if limit reached (canCreateReminder prop)
+    - "Upgrade to Premium for unlimited reminders" message
+  - Submit button: "Set Reminder" or "Update Reminder" (disabled if invalid or limit reached)
   - Loading state during mutation
-  - Success: Toast "Reminder set for {formatted_date}"
-  - Error handling: Show user-friendly messages
+  - Success: Handled by parent (CreateReminderDialog shows toast)
+  - Error handling: Shows user-friendly error messages
+  - Supports editing mode with initialDate and initialMessage props
 
 #### 5.2.5 Reminder Management Components
-- [ ] Create `components/reminders/RemindersList.tsx`:
+- [x] Create `components/reminders/RemindersList.tsx`:
   - Tabs: "Upcoming" (default), "Triggered", "All"
-  - Filter reminders based on active tab
+  - Filter reminders based on active tab (uses useReminders hook)
   - Group by date:
     - Today
     - Tomorrow
     - This Week
-    - Later (Month, Year)
-  - Each reminder:
-    - Post title + subreddit
+    - Later (by Month Year: "January 2025")
+  - Each reminder (ReminderCard component):
+    - Post title + subreddit + thumbnail
     - Reminder date/time (formatted: "Jan 15, 2025 at 3:00 PM")
-    - Custom message (if exists)
-    - Actions: Edit (opens ReminderForm), Delete (with confirmation)
+    - Custom message (if exists, line-clamp-3 with italic styling)
+    - Actions: "View Post" button + dropdown menu (Edit, Delete)
+    - Visual indicator for triggered reminders (primary border + text color)
   - Empty state per tab:
-    - Upcoming: "No upcoming reminders. Set one now!"
-    - Triggered: "No triggered reminders."
-    - All: "You haven't set any reminders yet."
-  - Loading skeleton
-  - Pagination (if > 20 reminders)
-- [ ] Create `components/reminders/ReminderBadge.tsx`:
+    - Upcoming: "No upcoming reminders" with helpful description
+    - Triggered: "No triggered reminders"
+    - All: "No reminders yet" with getting started message
+  - Loading skeleton (4 skeleton cards)
+  - Fetches 100 reminders (pagination can be added later)
+  - Delete confirmation with AlertDialog
+- [x] Create `components/reminders/ReminderBadge.tsx`:
   - Small bell icon (lucide-react)
   - Shows on PostCard if post has reminder
+  - Displays formatted date using useFormatReminderDate hook
   - Tooltip: "Reminder: {formatted_date}"
-  - Click: Opens edit reminder dialog
-  - Color: Muted (not too prominent)
-- [ ] Create `components/reminders/CreateReminderDialog.tsx`:
+  - Click: Calls onClick handler (opens edit reminder dialog)
+  - Color: Muted styling (bg-muted with hover effect)
+- [x] Create `components/reminders/CreateReminderDialog.tsx`:
   - Dialog wrapper (shadcn Dialog)
-  - Contains ReminderForm
-  - Trigger: "Set Reminder" button
-  - Cancel button
+  - Contains ReminderForm component
+  - Props: postId, postTitle, canCreateReminder, currentReminderCount, reminderLimit
+  - Uses useCreateReminder mutation hook
+  - Success: Toast with formatted date ("Reminder set! You'll be notified on...")
+  - Auto-closes dialog on success
   - Used in PostDetail component
 
 #### 5.2.6 Email Collection (Progressive Profiling)
