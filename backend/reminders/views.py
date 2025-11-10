@@ -12,6 +12,7 @@ from .serializers import (
     ReminderListSerializer,
     ReminderDetailSerializer,
 )
+from .tasks import schedule_reminder, revoke_reminder_task
 from subscriptions.decorators import require_reminders_limit
 from subscriptions.exceptions import UsageLimitExceeded
 
@@ -133,6 +134,9 @@ class ReminderListCreateView(APIView):
             # Increment subscription reminders count
             request.user.subscription.increment_reminders_count()
 
+            # Schedule Celery task to trigger at exact time
+            schedule_reminder(reminder)
+
             # Return detailed reminder with post info
             response_serializer = ReminderDetailSerializer(reminder)
 
@@ -236,12 +240,18 @@ class ReminderDetailView(APIView):
 
             # If date changed and reminder was triggered, reset is_triggered
             if new_date and str(old_date) != str(new_date):
+                # Revoke old scheduled task
+                revoke_reminder_task(reminder)
+
                 if updated_reminder.is_triggered:
                     updated_reminder.is_triggered = False
                     updated_reminder.triggered_at = None
                     updated_reminder.save(
                         update_fields=["is_triggered", "triggered_at"]
                     )
+
+                # Schedule new task with updated date
+                schedule_reminder(updated_reminder)
 
             logger.info(
                 f"User {request.user.id} updated reminder {reminder_id}",
@@ -277,6 +287,9 @@ class ReminderDetailView(APIView):
             )
 
         try:
+            # Revoke scheduled task before deleting
+            revoke_reminder_task(reminder)
+
             reminder.delete()
 
             # Decrement subscription reminders count
