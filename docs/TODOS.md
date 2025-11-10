@@ -657,7 +657,7 @@
 ### 5.2 Frontend: In-App Notification Center + Email
 
 #### 5.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
+- [x] Add to `lib/api.ts`:
   - TypeScript interfaces:
     ```typescript
     interface Reminder {
@@ -685,28 +685,29 @@
     - `updateNotificationEmail(email: string, enabled: boolean)` - Update user email preferences
 
 #### 5.2.2 Create React Query Hooks
-- [ ] Create `hooks/useReminders.ts`:
-  - `useReminders(filter?: string)` - Fetch reminders list
-    - Query key: `['reminders', filter]`
+- [x] Create `hooks/useReminders.ts`:
+  - `useReminders(filter?, limit?, offset?, enabled?)` - Fetch reminders list
+    - Query key: `['reminders', 'list', { filter, limit, offset }]`
     - Stale time: 2 minutes
     - Refetch on window focus
-  - `useUnreadCount()` - Fetch unread count
+  - `useUnreadCount(enabled?)` - Fetch unread count
     - Query key: `['reminders', 'unread-count']`
     - Refetch interval: 60 seconds (only when app open)
     - Stale time: 30 seconds
+  - `useReminder(reminderId, enabled?)` - Fetch single reminder details
   - `useCreateReminder()` - Create reminder mutation
     - On success: Invalidate `['reminders']` and `['reminders', 'unread-count']`
     - Optimistic update for instant UI feedback
-    - Show success toast
   - `useUpdateReminder()` - Update reminder mutation
-    - On success: Invalidate `['reminders']`
-    - Optimistic update
+    - On success: Invalidate `['reminders']`, update detail cache
+    - Cache management
   - `useDeleteReminder()` - Delete reminder mutation
-    - On success: Invalidate `['reminders']`, `['reminders', 'unread-count']`, `['usage']`
-    - Optimistic update
+    - On success: Invalidate `['reminders']`, `['reminders', 'unread-count']`
+    - Remove from cache
   - `useMarkAsRead()` - Mark as read mutation
     - On success: Update cache, invalidate `['reminders', 'unread-count']`
-    - Optimistic update
+    - Optimistic update with rollback on error
+  - Utility hooks: `useHasReminders()`, `useHasUnreadReminders()`, `useFormatReminderDate()`
 
 #### 5.2.3 Notification Bell Component
 - [ ] Create `components/reminders/NotificationBell.tsx`:
