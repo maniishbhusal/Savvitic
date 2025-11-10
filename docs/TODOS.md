@@ -710,29 +710,32 @@
   - Utility hooks: `useHasReminders()`, `useHasUnreadReminders()`, `useFormatReminderDate()`
 
 #### 5.2.3 Notification Bell Component
-- [ ] Create `components/reminders/NotificationBell.tsx`:
+- [x] Create `components/reminders/NotificationBell.tsx`:
   - Bell icon (from lucide-react)
-  - Badge with unread count (if count > 0)
+  - Badge with unread count (if count > 0, shows "9+" for counts > 9)
+  - Animated pulse effect for new notifications
   - Click: Toggle NotificationPanel
   - Position: Header (next to user profile)
   - Use `useUnreadCount()` hook (polls every 60s)
   - Tooltip: "Notifications ({count} unread)"
-- [ ] Create `components/reminders/NotificationPanel.tsx`:
+- [x] Create `components/reminders/NotificationPanel.tsx`:
   - Popover/Dropdown (shadcn Popover)
   - Header: "Notifications" + "Mark all as read" button
-  - List triggered reminders (max 10, sorted by triggered_at desc)
+  - List triggered reminders (max 10, fetches 'triggered' filter)
   - Each item: NotificationItem component
-  - Empty state: "No new notifications"
-  - Footer: "View all reminders" link (→ /reminders page)
-  - Auto-close on click outside
-- [ ] Create `components/reminders/NotificationItem.tsx`:
-  - Post thumbnail (small, 40x40)
-  - Post title (truncated to 50 chars)
-  - Reminder message (if exists, truncated to 80 chars)
-  - Time ago (e.g., "5 minutes ago", "2 hours ago")
-  - Actions: "View Post" (opens PostDetail), "Mark as read" button
-  - Click item: Mark as read + open PostDetail
-  - Unread indicator (blue dot or bold text)
+  - Empty state: "No notifications" with BellOff icon
+  - Footer: "View all reminders" button (→ /dashboard/reminders)
+  - Auto-close on click outside (Popover default behavior)
+  - Mark all as read functionality with loading state
+- [x] Create `components/reminders/NotificationItem.tsx`:
+  - Post thumbnail (40x40) with fallback clock icon
+  - Post title (line-clamp-2 for truncation)
+  - Subreddit display (r/subreddit format)
+  - Reminder message (if exists, line-clamp-2 with italic styling)
+  - Time display using `useFormatReminderDate` hook
+  - Actions: "View Post" button (opens PostDetail), "Mark as read" button (if unread)
+  - Click item: Mark as read + navigate to PostDetail
+  - Unread indicator (blue dot + semibold text + primary background tint)
 
 #### 5.2.4 Reminder Form Component
 - [ ] Create `components/reminders/ReminderForm.tsx`:
