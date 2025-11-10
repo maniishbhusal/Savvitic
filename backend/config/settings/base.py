@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "subscriptions",
     "posts",
     "tags",
+    "reminders",
 ]
 
 

@@ -517,125 +517,420 @@
 
 ---
 
-## ⏰ PHASE 5: Reminders - Scheduled Notifications
+## ⏰ PHASE 5: Reminders - Hybrid Notification System (In-App + Email)
+
+**Approach:** Build in-app notification center first, then add optional email notifications. Zero friction signup (no email required), with progressive profiling for users who want email backup.
 
 ### 5.1 Backend: Reminders App
 
 #### 5.1.1 Create App & Models
-- [ ] Create app: `python manage.py startapp reminders`
-- [ ] Add `reminders` to `INSTALLED_APPS`
-- [ ] Create models in `reminders/models.py`:
+- [x] Create app: `python manage.py startapp reminders`
+- [x] Add `reminders` to `INSTALLED_APPS`
+- [x] Create models in `reminders/models.py`:
   - `Reminder` model:
-    - Fields: `user`, `post` (ForeignKey to SavedPost), `reminder_date`, `message`, `is_sent`, `sent_at`, `created_at`, `updated_at`
-    - Indexes: `[user, reminder_date]`, `[is_sent, reminder_date]`
-    - Meta: `ordering = ['reminder_date']`
-- [ ] Create migrations and apply
-- [ ] Register in admin
+    - Fields: `user`, `post` (ForeignKey to SavedPost), `reminder_date`, `message`
+    - Status tracking: `is_triggered`, `is_read`, `is_snoozed` (all BooleanField)
+    - Timestamps: `triggered_at`, `read_at`, `email_sent_at`, `created_at`, `updated_at`
+    - Indexes: `[user, reminder_date]`, `[is_triggered, reminder_date]`, `[user, is_triggered, is_read]`
+    - Meta: `ordering = ['-reminder_date']`
+- [x] Create migrations and apply
+- [x] Register in admin
 
-#### 5.1.2 Create Serializers
+#### 5.1.2 Update User Model for Email
+- [x] Update `authentication/models.py`:
+  - Add `notification_email` field (EmailField, blank=True, null=True)
+  - Add `email_notifications_enabled` field (BooleanField, default=False)
+  - Help text: "Optional email for reminder notifications"
+- [x] Create migration: `python manage.py makemigrations authentication`
+- [x] Apply migration: `python manage.py migrate`
+
+#### 5.1.3 Create Serializers
 - [ ] Create `reminders/serializers.py`:
-  - `ReminderSerializer`
-  - `ReminderListSerializer` (include post title)
+  - `ReminderSerializer` (basic CRUD with validation)
+  - `ReminderListSerializer` (include post title, subreddit, thumbnail)
+  - `ReminderDetailSerializer` (full post details nested)
 
-#### 5.1.3 Create API Endpoints
+#### 5.1.4 Create API Endpoints
 - [ ] Create `reminders/views.py`:
-  - `GET /api/reminders/` - List user's reminders (filter: upcoming, past, all)
+  - `GET /api/reminders/` - List user's reminders
+    - Query params: `filter` (upcoming/triggered/all), `limit`, `offset`
+    - Use `select_related('user', 'post')` for optimization
   - `POST /api/reminders/` - Create reminder
-    - Check limit: `@require_reminders_limit` decorator
+    - Use `@require_reminders_limit` decorator
     - Validate: `reminder_date` must be in future
     - Increment `UserSubscription.reminders_count`
-  - `PATCH /api/reminders/{id}/` - Update reminder
+    - Return created reminder with post details
+  - `PATCH /api/reminders/{id}/` - Update reminder (date, message)
+    - Validate: Only owner can update
+    - If date changed, reset `is_triggered` to False
   - `DELETE /api/reminders/{id}/` - Delete reminder
     - Decrement `UserSubscription.reminders_count`
+    - Validate: Only owner can delete
+  - `POST /api/reminders/{id}/mark-read/` - Mark as read
+    - Set `is_read=True`, `read_at=now()`
+  - `GET /api/reminders/unread-count/` - Get unread count for badge
+    - Return: `{"unread_count": 5}`
 - [ ] Create `reminders/urls.py`
-- [ ] Include in main `config/urls.py`
+- [ ] Include in main `config/urls.py`: `path('api/reminders/', include('reminders.urls'))`
 
-#### 5.1.4 Email Templates
+#### 5.1.5 Email Templates
 - [ ] Create `reminders/templates/email/reminder.html`:
-  - Subject: "[Savvitic Reminder] {post_title}"
-  - Body: Post title, link to Savvitic dashboard, custom message, link to original Reddit post
-  - Footer: Unsubscribe link (optional)
+  - Subject: "[Savvitic] Reminder: {post_title}"
+  - Body sections:
+    - Greeting: "Hi {username},"
+    - Post info: Title, subreddit, thumbnail
+    - Custom message (if provided)
+    - CTA buttons: "View in Savvitic" (dashboard link), "View on Reddit" (reddit link)
+    - Footer: "Manage your notification preferences" (settings link)
+  - Responsive design (mobile-friendly)
 - [ ] Create `reminders/templates/email/reminder.txt` (plain text version)
+  - Same content, text-only format
+  - Include all links as full URLs
 
-#### 5.1.5 Celery Task for Sending Reminders
+#### 5.1.6 Celery Task for Triggering Reminders
 - [ ] Create `reminders/tasks.py`:
-  - Task: `send_due_reminders()`
-    - Query: `Reminder.objects.filter(is_sent=False, reminder_date__lte=now())`
+  - Task: `trigger_due_reminders()`
+    - Query: `Reminder.objects.filter(is_triggered=False, reminder_date__lte=now())`
+    - Use `select_related('user', 'post')` for optimization
     - Loop through reminders:
-      - Get user's email
-      - Render email template
-      - Send email via Django email backend
-      - Mark `is_sent=True`, set `sent_at=now()`
-      - Log success/failure
-    - Schedule: Celery Beat (every 15 minutes)
-
-#### 5.1.6 Update Celery Beat Schedule
-- [ ] Update `config/celery.py`:
-  - Add `send_due_reminders` to `beat_schedule` (already done)
+      - Mark `is_triggered=True`, set `triggered_at=now()`
+      - If user has `notification_email` AND `email_notifications_enabled=True`:
+        - Call `send_reminder_email.delay(reminder.id)`
+      - Log trigger event (INFO level)
+    - Schedule: Celery Beat (every 15 minutes) - already configured
+  - Task: `send_reminder_email(reminder_id)`
+    - Get reminder with `select_related('user', 'post')`
+    - Render email template (HTML + plain text)
+    - Send via Django email backend
+    - Mark `email_sent_at=now()`
+    - Log success (INFO) or failure (ERROR with `exc_info=True`)
+    - Retry: 3 attempts with exponential backoff
+- [ ] Verify Celery Beat schedule in `config/celery.py` includes `trigger_due_reminders`
 
 #### 5.1.7 Tests
-- [ ] Create `reminders/test_models.py`:
-  - Test reminder creation
-- [ ] Create `reminders/test_api.py`:
-  - Test CRUD operations
-  - Test limit enforcement (FREE: 1 reminder, PREMIUM: unlimited)
-  - Test future date validation
-- [ ] Create `reminders/test_tasks.py`:
-  - Mock email sending
-  - Test `send_due_reminders` task
-  - Test marking as sent
-  - Test multiple reminders in batch
-- [ ] Run tests: `python -m pytest reminders/`
+- [ ] Create `reminders/test_models.py` (5 tests):
+  - Test reminder creation with all fields
+  - Test ordering (most recent first)
+  - Test unique constraint (user can have multiple reminders per post)
+  - Test cascade delete (post deleted → reminders deleted)
+  - Test str representation
+- [ ] Create `reminders/test_api.py` (12 tests):
+  - Test list reminders (authenticated user)
+  - Test list reminders filtered (upcoming/triggered/all)
+  - Test create reminder success (within limit)
+  - Test create reminder fails (FREE tier limit: 1 reminder)
+  - Test create reminder success (PREMIUM unlimited)
+  - Test create reminder validates future date
+  - Test update reminder (change date, message)
+  - Test update reminder resets is_triggered if date changed
+  - Test delete reminder decrements subscription count
+  - Test mark as read updates fields
+  - Test unread count endpoint
+  - Test permission check (user cannot access others' reminders)
+- [ ] Create `reminders/test_tasks.py` (8 tests):
+  - Test trigger_due_reminders marks as triggered
+  - Test trigger_due_reminders ignores future reminders
+  - Test send_reminder_email sends if user has email enabled
+  - Test send_reminder_email skips if user no email
+  - Test send_reminder_email skips if email_notifications_enabled=False
+  - Test email template rendering (HTML + text)
+  - Test email delivery failure handling (retry logic)
+  - Test batch processing (multiple reminders at once)
+- [ ] Run tests: `python -m pytest reminders/ -v`
 
-**Target:** 15+ tests passing (Total: 75+ tests)
+**Target:** 25+ tests passing (Total: 227 tests: 202 existing + 25 reminders)
 
-### 5.2 Frontend: Reminders UI
+**Status:** ✅ Backend complete when all tests pass
+
+---
+
+### 5.2 Frontend: In-App Notification Center + Email
 
 #### 5.2.1 API Integration
 - [ ] Add to `lib/api.ts`:
-  - `getReminders()` - List reminders
-  - `createReminder(data)` - Create reminder
-  - `updateReminder(id, data)` - Update reminder
-  - `deleteReminder(id)` - Delete reminder
+  - TypeScript interfaces:
+    ```typescript
+    interface Reminder {
+      id: number;
+      post: { id: number; title: string; subreddit: string; thumbnail?: string };
+      reminder_date: string;
+      message: string;
+      is_triggered: boolean;
+      is_read: boolean;
+      triggered_at?: string;
+      read_at?: string;
+      email_sent_at?: string;
+      created_at: string;
+    }
+    interface ReminderCreate { post_id: number; reminder_date: string; message: string; }
+    interface ReminderUpdate { reminder_date?: string; message?: string; }
+    ```
+  - API functions:
+    - `getReminders(filter?: 'upcoming'|'triggered'|'all')` - List reminders
+    - `getUnreadCount()` - Get unread count for badge
+    - `createReminder(data: ReminderCreate)` - Create reminder
+    - `updateReminder(id: number, data: ReminderUpdate)` - Update reminder
+    - `deleteReminder(id: number)` - Delete reminder
+    - `markReminderAsRead(id: number)` - Mark as read
+    - `updateNotificationEmail(email: string, enabled: boolean)` - Update user email preferences
 
-#### 5.2.2 Create Reminder Components
+#### 5.2.2 Create React Query Hooks
+- [ ] Create `hooks/useReminders.ts`:
+  - `useReminders(filter?: string)` - Fetch reminders list
+    - Query key: `['reminders', filter]`
+    - Stale time: 2 minutes
+    - Refetch on window focus
+  - `useUnreadCount()` - Fetch unread count
+    - Query key: `['reminders', 'unread-count']`
+    - Refetch interval: 60 seconds (only when app open)
+    - Stale time: 30 seconds
+  - `useCreateReminder()` - Create reminder mutation
+    - On success: Invalidate `['reminders']` and `['reminders', 'unread-count']`
+    - Optimistic update for instant UI feedback
+    - Show success toast
+  - `useUpdateReminder()` - Update reminder mutation
+    - On success: Invalidate `['reminders']`
+    - Optimistic update
+  - `useDeleteReminder()` - Delete reminder mutation
+    - On success: Invalidate `['reminders']`, `['reminders', 'unread-count']`, `['usage']`
+    - Optimistic update
+  - `useMarkAsRead()` - Mark as read mutation
+    - On success: Update cache, invalidate `['reminders', 'unread-count']`
+    - Optimistic update
+
+#### 5.2.3 Notification Bell Component
+- [ ] Create `components/reminders/NotificationBell.tsx`:
+  - Bell icon (from lucide-react)
+  - Badge with unread count (if count > 0)
+  - Click: Toggle NotificationPanel
+  - Position: Header (next to user profile)
+  - Use `useUnreadCount()` hook (polls every 60s)
+  - Tooltip: "Notifications ({count} unread)"
+- [ ] Create `components/reminders/NotificationPanel.tsx`:
+  - Popover/Dropdown (shadcn Popover)
+  - Header: "Notifications" + "Mark all as read" button
+  - List triggered reminders (max 10, sorted by triggered_at desc)
+  - Each item: NotificationItem component
+  - Empty state: "No new notifications"
+  - Footer: "View all reminders" link (→ /reminders page)
+  - Auto-close on click outside
+- [ ] Create `components/reminders/NotificationItem.tsx`:
+  - Post thumbnail (small, 40x40)
+  - Post title (truncated to 50 chars)
+  - Reminder message (if exists, truncated to 80 chars)
+  - Time ago (e.g., "5 minutes ago", "2 hours ago")
+  - Actions: "View Post" (opens PostDetail), "Mark as read" button
+  - Click item: Mark as read + open PostDetail
+  - Unread indicator (blue dot or bold text)
+
+#### 5.2.4 Reminder Form Component
 - [ ] Create `components/reminders/ReminderForm.tsx`:
-  - Date picker (use shadcn Calendar + Popover)
-  - Time picker (dropdown or input)
-  - Optional message (textarea)
-  - Submit: Create reminder
-  - Validation: Future date only
-  - Show limit warning for FREE users
+  - Form fields:
+    - Date picker (shadcn Calendar in Popover)
+    - Time picker (shadcn Select or Input)
+    - Combined datetime validation (must be future)
+    - Message textarea (optional, max 500 chars, counter)
+  - Validation:
+    - Date/time must be in future
+    - Show error if past date selected
+  - Limit warning for FREE users:
+    - Show alert if user has 0 reminders left
+    - "Upgrade to Premium for unlimited reminders" CTA
+  - Submit button: "Set Reminder" (disabled if invalid or limit reached)
+  - Loading state during mutation
+  - Success: Toast "Reminder set for {formatted_date}"
+  - Error handling: Show user-friendly messages
+
+#### 5.2.5 Reminder Management Components
 - [ ] Create `components/reminders/RemindersList.tsx`:
-  - List all upcoming reminders
-  - Group by date (Today, Tomorrow, This Week, Later)
-  - Show post title + reminder date
-  - Edit/Delete buttons
-  - Empty state: "No reminders set"
+  - Tabs: "Upcoming" (default), "Triggered", "All"
+  - Filter reminders based on active tab
+  - Group by date:
+    - Today
+    - Tomorrow
+    - This Week
+    - Later (Month, Year)
+  - Each reminder:
+    - Post title + subreddit
+    - Reminder date/time (formatted: "Jan 15, 2025 at 3:00 PM")
+    - Custom message (if exists)
+    - Actions: Edit (opens ReminderForm), Delete (with confirmation)
+  - Empty state per tab:
+    - Upcoming: "No upcoming reminders. Set one now!"
+    - Triggered: "No triggered reminders."
+    - All: "You haven't set any reminders yet."
+  - Loading skeleton
+  - Pagination (if > 20 reminders)
 - [ ] Create `components/reminders/ReminderBadge.tsx`:
-  - Bell icon if post has reminder
-  - Show date on hover
+  - Small bell icon (lucide-react)
+  - Shows on PostCard if post has reminder
+  - Tooltip: "Reminder: {formatted_date}"
+  - Click: Opens edit reminder dialog
+  - Color: Muted (not too prominent)
+- [ ] Create `components/reminders/CreateReminderDialog.tsx`:
+  - Dialog wrapper (shadcn Dialog)
+  - Contains ReminderForm
+  - Trigger: "Set Reminder" button
+  - Cancel button
+  - Used in PostDetail component
 
-#### 5.2.3 Integrate Reminders in Posts
-- [ ] Update `PostCard.tsx`:
-  - Show ReminderBadge if post has reminder
-- [ ] Update `PostDetail.tsx`:
-  - Add "Set Reminder" button
-  - Click: Open ReminderForm
-  - If reminder exists: Show edit/delete options
+#### 5.2.6 Email Collection (Progressive Profiling)
+- [ ] Create `components/reminders/EmailCollectionModal.tsx`:
+  - Dialog (shadcn Dialog)
+  - Trigger: Auto-open after first reminder created (check localStorage: `email_prompt_shown`)
+  - Content:
+    - Title: "Want Email Reminders Too?"
+    - Description: "Get notified even when you're not using Savvitic. We'll send an email when your reminder is due."
+    - Benefits list:
+      - ✅ Never miss a reminder
+      - ✅ Works even when offline
+      - ✅ Completely optional
+    - Email input (validates format)
+    - Checkbox: "Send me email reminders" (default: checked)
+  - Buttons:
+    - "Enable Email Reminders" (primary) - Saves email + enabled=true
+    - "Skip" (secondary) - Closes modal, sets localStorage flag
+  - On submit: Call API to update user email preferences
+  - Success: Toast "Email reminders enabled!"
+  - Note: "You can change this anytime in Settings"
+- [ ] Create `components/reminders/NotificationPreferences.tsx`:
+  - Section in Settings page (create later if not exists)
+  - Fields:
+    - Email input (current email or empty)
+    - Toggle: "Enable email reminders"
+    - Button: "Send test email" (sends test reminder)
+  - Save button: Updates user preferences
+  - Success: Toast "Preferences saved!"
+  - Info text: "Email reminders are sent in addition to in-app notifications"
 
-#### 5.2.4 Create Reminders Page
+#### 5.2.7 Integrate Reminders in Existing Components
+- [ ] Update `components/posts/PostCard.tsx`:
+  - Import `ReminderBadge`
+  - Fetch post's reminder (if exists) via React Query
+  - Show ReminderBadge if `post.reminder` exists
+  - Position: Next to tags or in metadata row
+- [ ] Update `components/posts/PostDetail.tsx`:
+  - Add "Set Reminder" button (if no reminder exists)
+  - If reminder exists: Show reminder details + "Edit" + "Delete" buttons
+  - Click "Set Reminder": Open CreateReminderDialog
+  - Click "Edit": Open dialog with pre-filled ReminderForm
+  - Click "Delete": Confirm dialog → Delete mutation
+  - Position: Below tags section, above notes
+- [ ] Update `pages/Dashboard.tsx`:
+  - Import `NotificationBell`
+  - Add to header (top-right, next to user menu)
+  - Ensure `useUnreadCount()` polling works
+
+#### 5.2.8 Create Reminders Page
 - [ ] Create `pages/Reminders.tsx`:
-  - List all reminders (RemindersList component)
-  - Filter: Upcoming, All, Past
-  - Quick actions: Mark as completed, Delete
+  - Full-page view for managing all reminders
+  - Header: "Your Reminders" + "Create Reminder" button
+  - Usage indicator: "{count}/{limit} reminders used" (FREE tier only)
+  - Main content: RemindersList component
+  - Filters: Upcoming / Triggered / All (tabs)
+  - Empty state: "No reminders yet" + CTA to create first reminder
+  - Link to this page from NotificationPanel footer
+  - Route: `/reminders` (add to router)
 
-#### 5.2.5 Update Navigation
-- [ ] Update sidebar/header:
+#### 5.2.9 Update Navigation
+- [ ] Update `components/layout/Sidebar.tsx` (or Header if applicable):
   - Add "Reminders" link
-  - Show count badge (upcoming reminders)
+  - Icon: Bell icon
+  - Badge: Show unread count if > 0
+  - Position: Below "Tags" section
+  - Highlight when active (current route = /reminders)
 
-**Checkpoint:** ✅ Users can set reminders, receive emails on schedule
+#### 5.2.10 Update Router
+- [ ] Update `App.tsx` (or router file):
+  - Add route: `<Route path="/reminders" element={<Reminders />} />`
+  - Protected route (requires authentication)
+
+**Checkpoint:** ✅ Users can set reminders, see in-app notifications, optionally enable email notifications
+
+**Status:** ✅ Phase 5 complete when all components work end-to-end
+
+---
+
+### 5.3 Documentation Updates
+
+#### 5.3.1 Update CLAUDE.md
+- [ ] Add "Reminders System" section:
+  - Model fields and relationships
+  - API endpoints documentation
+  - Usage patterns (creating reminders with limit checks)
+  - Email notification flow (progressive profiling)
+  - Celery task details (trigger frequency, email logic)
+  - Testing approach (25+ tests)
+- [ ] Add to "Key Patterns" section:
+  - Example: Creating reminder with subscription check
+  - Example: Triggering reminders in Celery task
+  - Example: Using notification hooks in frontend
+- [ ] Update test count: Total 227 tests (202 + 25 reminders)
+
+---
+
+### 5.4 Final Testing & Verification
+
+#### 5.4.1 Backend Testing
+- [ ] Run all tests: `python -m pytest -v`
+- [ ] Verify 227 tests passing
+- [ ] Check coverage: `python -m pytest --cov=reminders --cov-report=html`
+- [ ] Target: 85%+ coverage for reminders app
+
+#### 5.4.2 Manual End-to-End Testing
+- [ ] Test reminder creation flow:
+  - [ ] Create reminder from PostDetail (within limit)
+  - [ ] Verify reminder appears in "Upcoming" tab
+  - [ ] Verify subscription count increments
+  - [ ] Try creating 2nd reminder as FREE user (should fail with upgrade prompt)
+  - [ ] Upgrade to PREMIUM, create unlimited reminders
+- [ ] Test notification flow:
+  - [ ] Create reminder 1 minute in future
+  - [ ] Wait for Celery task to run (15-min interval, or trigger manually)
+  - [ ] Verify reminder marked as `is_triggered=True`
+  - [ ] Check notification bell shows badge count
+  - [ ] Open notification panel, see triggered reminder
+  - [ ] Click reminder → Opens PostDetail
+  - [ ] Verify reminder marked as read, badge count decrements
+- [ ] Test email flow:
+  - [ ] Add notification email in settings
+  - [ ] Enable email notifications
+  - [ ] Create reminder 1 minute in future
+  - [ ] Wait for trigger
+  - [ ] Check email inbox (or console if using console backend)
+  - [ ] Verify email contains: post title, message, links
+  - [ ] Verify `email_sent_at` timestamp set
+- [ ] Test email collection modal:
+  - [ ] Create first reminder as new user
+  - [ ] Verify modal appears after reminder created
+  - [ ] Click "Enable Email Reminders" → Email saved
+  - [ ] Create 2nd reminder → Modal should NOT appear again
+  - [ ] Verify localStorage flag set
+- [ ] Test edit/delete:
+  - [ ] Edit reminder date → Verify `is_triggered` resets to False
+  - [ ] Delete reminder → Verify subscription count decrements
+- [ ] Test limits:
+  - [ ] FREE user with 1 reminder: Cannot create 2nd
+  - [ ] PREMIUM user: Create 10+ reminders (unlimited)
+- [ ] Test filters:
+  - [ ] "Upcoming" shows only non-triggered
+  - [ ] "Triggered" shows only triggered
+  - [ ] "All" shows all reminders
+
+#### 5.4.3 Mobile Responsiveness
+- [ ] Test on mobile viewport:
+  - [ ] Notification bell accessible
+  - [ ] Notification panel scrollable
+  - [ ] ReminderForm usable (date/time pickers work)
+  - [ ] Reminders page layout adapts
+
+#### 5.4.4 Performance Testing
+- [ ] Create 50+ reminders (PREMIUM user)
+- [ ] Verify list renders smoothly
+- [ ] Check React Query caching works (no unnecessary API calls)
+- [ ] Verify Celery task completes in < 5 seconds for 50 reminders
+
+**Final Checkpoint:** ✅ All tests pass, end-to-end flows work, email delivery confirmed
 
 ---
 

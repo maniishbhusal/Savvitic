@@ -32,7 +32,18 @@ class User(AbstractUser):
         blank=True,
         help_text="When the Reddit access token expires"
     )
-    
+
+    # Email notification fields (optional - for reminder notifications)
+    notification_email = models.EmailField(
+        null=True,
+        blank=True,
+        help_text="Optional email for reminder notifications (not required for signup)"
+    )
+    email_notifications_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable email notifications for reminders"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
