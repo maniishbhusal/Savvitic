@@ -867,28 +867,35 @@
   - Shows badge count and animated pulse for new notifications
 
 #### 5.2.8 Create Reminders Page
-- [ ] Create `pages/Reminders.tsx`:
+- [x] Create `pages/Reminders.tsx`:
   - Full-page view for managing all reminders
-  - Header: "Your Reminders" + "Create Reminder" button
-  - Usage indicator: "{count}/{limit} reminders used" (FREE tier only)
-  - Main content: RemindersList component
-  - Filters: Upcoming / Triggered / All (tabs)
-  - Empty state: "No reminders yet" + CTA to create first reminder
-  - Link to this page from NotificationPanel footer
-  - Route: `/reminders` (add to router)
+  - Header: "Your Reminders" title with Bell icon + "Create Reminder" button
+  - Back button to Dashboard
+  - Main content: RemindersList component with tabs (Upcoming/Triggered/All)
+  - Tab badges showing count for each filter
+  - Empty states:
+    - No reminders yet: Large CTA with "Create Your First Reminder" button
+    - No reminders in specific tab: Contextual message with create button
+  - Progressive email collection modal integration
+  - Route: `/reminders`
+  - **Note:** Create reminder functionality requires post selection, so button is a placeholder for now
 
 #### 5.2.9 Update Navigation
-- [ ] Update `components/layout/Sidebar.tsx` (or Header if applicable):
-  - Add "Reminders" link
-  - Icon: Bell icon
-  - Badge: Show unread count if > 0
-  - Position: Below "Tags" section
-  - Highlight when active (current route = /reminders)
+- [x] Update `components/posts/Sidebar.tsx`:
+  - Added "Reminders" link using React Router Link component
+  - Icon: Bell icon (`<Bell />`)
+  - Badge: Shows unread count (red destructive badge) if > 0, displays "9+" for 10+
+  - Position: After "By Tag" section, before "Downloads"
+  - Highlight: Active state using `location.pathname === '/reminders'` (secondary variant)
+  - Integrated `useUnreadCount()` hook for real-time badge updates
+  - Imports: Added `Link`, `useLocation`, `Bell`, `useUnreadCount`
 
 #### 5.2.10 Update Router
-- [ ] Update `App.tsx` (or router file):
-  - Add route: `<Route path="/reminders" element={<Reminders />} />`
-  - Protected route (requires authentication)
+- [x] Update `App.tsx`:
+  - Added route: `<Route path="/reminders" element={<Reminders />} />`
+  - Protected route (nested under `<ProtectedRoute />`)
+  - Imported Reminders page component
+  - Positioned before catch-all "*" route
 
 **Checkpoint:** ✅ Users can set reminders, see in-app notifications, optionally enable email notifications
 
