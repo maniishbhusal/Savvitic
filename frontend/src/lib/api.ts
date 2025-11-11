@@ -595,16 +595,13 @@ export const markReminderAsRead = async (id: number): Promise<Reminder> => {
 
 /**
  * Update user's email notification preferences
- * This updates the User model (not a separate endpoint)
+ * Uses the user profile endpoint with PATCH method
  */
 export const updateNotificationEmail = async (
   email: string,
   enabled: boolean
 ): Promise<void> => {
-  // This would typically be part of a user profile update endpoint
-  // For now, we'll assume it's handled via the user profile API
-  // You may need to add a specific endpoint like /api/auth/me/ for PATCH
-  await api.patch('/auth/me/', {
+  await api.patch('/auth/profile/', {
     notification_email: email,
     email_notifications_enabled: enabled,
   });

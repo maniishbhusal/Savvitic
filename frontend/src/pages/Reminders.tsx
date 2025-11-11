@@ -8,9 +8,9 @@ import {
   RemindersList,
   EmailCollectionModal,
   CreateReminderFromList,
-  shouldShowEmailPrompt,
 } from '@/components/reminders';
 import { useReminders, useHasReminders } from '@/hooks/useReminders';
+import { useAuth } from '@/contexts/AuthContext';
 import type { ReminderFilter } from '@/lib/api';
 
 /**
@@ -29,6 +29,7 @@ const Reminders = () => {
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [createReminderOpen, setCreateReminderOpen] = useState(false);
 
+  const { user } = useAuth();
   const { hasReminders, isLoading: isCheckingReminders } = useHasReminders();
   const { data: remindersData, isLoading, error } = useReminders(activeTab, 100, 0);
 
@@ -40,8 +41,8 @@ const Reminders = () => {
   };
 
   const handleReminderCreated = () => {
-    // Check if we should show email collection modal after first reminder
-    if (shouldShowEmailPrompt() && hasReminders) {
+    // Show email collection modal if user doesn't have email configured
+    if (hasReminders && !user?.notification_email) {
       setEmailModalOpen(true);
     }
   };
@@ -162,11 +163,11 @@ const Reminders = () => {
         onOpenChange={setCreateReminderOpen}
       />
 
-      {/* Email Collection Modal */}
+      {/* Email Collection Modal - Shows if user doesn't have email configured */}
       <EmailCollectionModal
         open={emailModalOpen}
         onOpenChange={setEmailModalOpen}
-        triggerAfterFirstReminder={true}
+        onSuccess={handleReminderCreated}
       />
     </div>
   );

@@ -13,41 +13,38 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { updateNotificationEmail } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-
-const EMAIL_PROMPT_STORAGE_KEY = 'email_prompt_shown';
 
 interface EmailCollectionModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  triggerAfterFirstReminder?: boolean;
+  onSuccess?: () => void;
 }
 
 /**
  * EmailCollectionModal - Progressive profiling modal for collecting email
- * Auto-opens after first reminder is created (if not shown before)
+ * Opens when user doesn't have notification email configured
  * Offers optional email notifications for reminders
  */
 export const EmailCollectionModal = ({
   open,
   onOpenChange,
-  triggerAfterFirstReminder = true,
+  onSuccess,
 }: EmailCollectionModalProps) => {
+  const { user, refreshUser } = useAuth();
   const [email, setEmail] = useState('');
   const [enableNotifications, setEnableNotifications] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Check if modal should auto-open
+  // Pre-fill email if user already has one
   useEffect(() => {
-    if (triggerAfterFirstReminder) {
-      const hasShown = localStorage.getItem(EMAIL_PROMPT_STORAGE_KEY);
-      if (!hasShown && open) {
-        // Modal is being opened for the first time
-        // Parent component controls the open state
-      }
+    if (user?.notification_email) {
+      setEmail(user.notification_email);
+      setEnableNotifications(user.email_notifications_enabled ?? true);
     }
-  }, [triggerAfterFirstReminder, open]);
+  }, [user]);
 
   // Email validation
   const isValidEmail = (email: string): boolean => {
@@ -75,13 +72,16 @@ export const EmailCollectionModal = ({
     try {
       await updateNotificationEmail(email.trim(), enableNotifications);
 
-      // Mark as shown in localStorage
-      localStorage.setItem(EMAIL_PROMPT_STORAGE_KEY, 'true');
+      // Refresh user data to get updated email fields
+      await refreshUser();
 
-      toast.success('Email reminders enabled!', {
-        description: 'You\'ll receive email notifications for your reminders.',
+      toast.success('Email preferences saved!', {
+        description: enableNotifications
+          ? 'You\'ll receive email notifications for your reminders.'
+          : 'Email saved. You can enable notifications anytime in Settings.',
       });
 
+      onSuccess?.();
       onOpenChange(false);
     } catch (err) {
       if (err instanceof Error) {
@@ -95,8 +95,6 @@ export const EmailCollectionModal = ({
   };
 
   const handleSkip = () => {
-    // Mark as shown in localStorage so it doesn't appear again
-    localStorage.setItem(EMAIL_PROMPT_STORAGE_KEY, 'true');
     onOpenChange(false);
   };
 
@@ -201,18 +199,4 @@ export const EmailCollectionModal = ({
       </DialogContent>
     </Dialog>
   );
-};
-
-/**
- * Helper function to check if email prompt should be shown
- */
-export const shouldShowEmailPrompt = (): boolean => {
-  return !localStorage.getItem(EMAIL_PROMPT_STORAGE_KEY);
-};
-
-/**
- * Helper function to reset email prompt (for testing)
- */
-export const resetEmailPrompt = (): void => {
-  localStorage.removeItem(EMAIL_PROMPT_STORAGE_KEY);
 };

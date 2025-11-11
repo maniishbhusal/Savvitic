@@ -292,11 +292,30 @@ def cleanup_missed_reminders():
 - Enforced via `@require_reminders_limit` decorator on create endpoint
 - Counts tracked via `subscription.increment_reminders_count()` / `decrement_reminders_count()`
 
-**Frontend Integration (Pending):**
-- In-app: Bell icon with badge count → Notification panel → List of triggered reminders
-- Email collection: Modal after first reminder created (progressive profiling)
-- Notification preferences: Toggle email notifications in settings
-- Reminder management: Create/edit/delete reminders from PostCard and PostDetail
+**Frontend Integration (Completed):**
+- **In-app notifications:** Bell icon (NotificationBell) with unread badge count → Notification panel with list of triggered reminders
+- **Email collection:** EmailCollectionModal shown after first reminder created (progressive profiling)
+- **Notification preferences:** NotificationPreferences component for toggling email notifications
+- **Reminder management:**
+  - Create reminders: From PostDetail component or from Reminders page (/reminders)
+  - View reminders: Dedicated Reminders page with tabs (Upcoming/Triggered/All)
+  - Edit/Delete reminders: Via RemindersList component
+  - Post detail page: Shows existing reminders with ReminderBadge
+- **Components:**
+  - `NotificationBell` - Bell icon with unread count badge in header
+  - `NotificationPanel` - Dropdown panel showing triggered reminders
+  - `NotificationItem` - Individual notification item
+  - `ReminderForm` - Form for creating/editing reminders with date/time picker
+  - `RemindersList` - Grouped list of reminders with actions (edit/delete)
+  - `ReminderBadge` - Badge showing upcoming reminder on post cards
+  - `CreateReminderDialog` - Dialog for creating reminder for a specific post
+  - `CreateReminderFromList` - Two-step dialog: select post → create reminder
+  - `EmailCollectionModal` - Progressive email collection after first reminder
+  - `NotificationPreferences` - Email notification settings
+- **Routing:**
+  - `/reminders` - Full-page reminders management view
+  - `/dashboard/posts/:id` - Post detail page with reminder creation
+- **Note:** Reminders can ONLY be created from the PostDetail page or the Reminders page, NOT from PostCard dropdown menu
 
 ### Frontend Architecture
 
@@ -305,7 +324,19 @@ def cleanup_missed_reminders():
 - `lib/api.ts` - Axios with JWT interceptors, race condition prevention
 - `lib/auth.ts` - Token management utilities
 
-**Routing:** `/` (public), `/auth/callback` (OAuth), `/dashboard` (protected)
+**Routing:**
+- `/` - Public landing page
+- `/auth/callback` - OAuth callback handler
+- `/dashboard` - Protected: Main dashboard with posts grid/list
+- `/dashboard/posts/:id` - Protected: Post detail page
+- `/reminders` - Protected: Reminders management page
+
+**Hooks:**
+- **Posts:** `usePosts`, `usePost`, `useImportPosts`, `useImportStatus`, `useUpdatePostNotes`, `useDeletePost`
+- **Tags:** `useTags`, `useCreateTag`, `useUpdateTag`, `useDeleteTag`, `usePostTags`, `useAddTagsToPost`, `useRemoveTagFromPost`
+- **Reminders:** `useReminders`, `usePostReminders`, `useCreateReminder`, `useUpdateReminder`, `useDeleteReminder`, `useMarkReminderRead`, `useUnreadCount`, `useHasReminders`
+- **Subscriptions:** `useSubscription`, `useUsage`
+- **Notifications:** `useNotifications` (triggered reminders)
 
 ## Testing
 
@@ -719,6 +750,124 @@ const PostDetail = ({ postId }: { postId: number }) => {
 };
 ```
 
+### Using Reminders Hooks in Frontend
+
+**Fetching reminders with filters:**
+```typescript
+import { useReminders } from '@/hooks/useReminders';
+
+const RemindersPage = () => {
+  const [filter, setFilter] = useState<'upcoming' | 'triggered' | 'all'>('upcoming');
+  const { data, isLoading, error } = useReminders(filter, 100, 0);
+
+  const reminders = data?.results || [];
+
+  if (isLoading) return <div>Loading reminders...</div>;
+  if (error) return <div>Error: {error.message}</div>;
+
+  return (
+    <div>
+      {reminders.map(reminder => (
+        <ReminderCard key={reminder.id} reminder={reminder} />
+      ))}
+    </div>
+  );
+};
+```
+
+**Getting reminders for a specific post:**
+```typescript
+import { usePostReminders } from '@/hooks/useReminders';
+
+const PostDetail = ({ postId }: { postId: number }) => {
+  const { data: reminders = [], isLoading } = usePostReminders(postId);
+
+  const upcomingReminder = reminders.find(r => !r.is_triggered);
+
+  return (
+    <div>
+      {upcomingReminder && (
+        <ReminderBadge reminderDate={upcomingReminder.reminder_date} />
+      )}
+    </div>
+  );
+};
+```
+
+**Creating a reminder:**
+```typescript
+import { useCreateReminder } from '@/hooks/useReminders';
+import { toast } from 'sonner';
+
+const CreateReminderButton = ({ postId }: { postId: number }) => {
+  const createReminder = useCreateReminder();
+
+  const handleCreate = () => {
+    createReminder.mutate(
+      {
+        post: postId,
+        reminder_date: new Date('2025-12-31T10:00:00'),
+        message: 'Check this post again',
+      },
+      {
+        onSuccess: () => {
+          toast.success('Reminder created successfully!');
+        },
+        onError: (error) => {
+          toast.error('Failed to create reminder');
+        },
+      }
+    );
+  };
+
+  return (
+    <button onClick={handleCreate} disabled={createReminder.isPending}>
+      Set Reminder
+    </button>
+  );
+};
+```
+
+**Deleting a reminder:**
+```typescript
+import { useDeleteReminder } from '@/hooks/useReminders';
+import { toast } from 'sonner';
+
+const DeleteReminderButton = ({ reminderId }: { reminderId: number }) => {
+  const deleteReminder = useDeleteReminder();
+
+  const handleDelete = () => {
+    deleteReminder.mutate(reminderId, {
+      onSuccess: () => {
+        toast.success('Reminder deleted');
+      },
+    });
+  };
+
+  return (
+    <button onClick={handleDelete} disabled={deleteReminder.isPending}>
+      Delete
+    </button>
+  );
+};
+```
+
+**Showing unread notification count:**
+```typescript
+import { useUnreadCount } from '@/hooks/useReminders';
+
+const NotificationBell = () => {
+  const { data: unreadCount = 0 } = useUnreadCount();
+
+  return (
+    <button>
+      <Bell />
+      {unreadCount > 0 && <Badge>{unreadCount}</Badge>}
+    </button>
+  );
+};
+```
+
 ## Environment Variables
 
 ### Backend (.env)
@@ -763,6 +912,7 @@ VITE_API_URL=http://localhost:8000/api
 8. **Don't** use periodic checks for time-sensitive tasks - use `apply_async(eta=...)` for precise timing
 9. **Don't** forget to increment/decrement subscription counts when creating/deleting reminders
 10. **Don't** send emails without checking `email_notifications_enabled` flag
+11. **Don't** add "Add Reminder" to PostCard dropdown menu - reminders should only be created from PostDetail page or Reminders page to avoid nested dialogs and maintain clean UX
 
 ## Production Checklist
 
