@@ -32,12 +32,14 @@ class ReminderListCreateView(APIView):
 
         Query params:
         - filter: 'upcoming', 'triggered', or 'all' (default: 'all')
+        - post: filter by post ID (optional)
         - limit: number of results (default: 20)
         - offset: pagination offset (default: 0)
         """
         try:
             # Get query parameters
             filter_type = request.query_params.get("filter", "all")
+            post_id = request.query_params.get("post")
             limit = int(request.query_params.get("limit", 20))
             offset = int(request.query_params.get("offset", 0))
 
@@ -46,7 +48,11 @@ class ReminderListCreateView(APIView):
                 "user", "post"
             )
 
-            # Apply filters
+            # Filter by post ID if provided
+            if post_id:
+                queryset = queryset.filter(post_id=post_id)
+
+            # Apply status filters
             if filter_type == "upcoming":
                 queryset = queryset.filter(is_triggered=False)
             elif filter_type == "triggered":
@@ -70,6 +76,7 @@ class ReminderListCreateView(APIView):
                 extra={
                     "user_id": request.user.id,
                     "filter": filter_type,
+                    "post_id": post_id,
                     "count": len(serializer.data),
                 },
             )
