@@ -552,6 +552,14 @@ export const getReminderById = async (id: number): Promise<Reminder> => {
 };
 
 /**
+ * Get reminders for a specific post
+ */
+export const getRemindersByPostId = async (postId: number): Promise<Reminder[]> => {
+  const response = await api.get(`/reminders/?post=${postId}`);
+  return response.data.results;
+};
+
+/**
  * Create a new reminder
  */
 export const createReminder = async (data: CreateReminderData): Promise<Reminder> => {

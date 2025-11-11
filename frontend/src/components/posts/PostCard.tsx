@@ -24,7 +24,9 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFormatRedditDate, usePostTypeIcon } from '@/hooks/usePosts';
+import { usePostReminders } from '@/hooks/useReminders';
 import { TagBadge } from '@/components/tags';
+import { ReminderBadge } from '@/components/reminders';
 import type { SavedPost, SavedPostDetail } from '@/lib/api';
 
 interface PostCardProps {
@@ -75,6 +77,11 @@ export const PostCard = ({
   const [isHovered, setIsHovered] = useState(false);
   const formattedDate = useFormatRedditDate(post.saved_at);
   const typeIcon = usePostTypeIcon(post.post_type);
+
+  // Fetch reminders for this post
+  const { data: reminders = [] } = usePostReminders(post.id);
+  const hasReminder = reminders.length > 0;
+  const upcomingReminder = reminders.find(r => !r.is_triggered);
 
   // Check if post has tags (only SavedPostDetail has tags)
   const postWithTags = post as SavedPostDetail;
@@ -242,26 +249,39 @@ export const PostCard = ({
           </div>
         )}
 
-        {/* Tags display */}
-        {hasTags && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {postWithTags.tags.slice(0, 5).map((tag) => (
-              <button
-                key={tag.id}
-                onClick={(e) => handleTagClick(e, tag.id, tag.name)}
-                className="transition-transform hover:scale-105"
-              >
-                <TagBadge
-                  name={tag.name}
-                  color={tag.color}
-                  size="sm"
-                />
-              </button>
-            ))}
-            {postWithTags.tags.length > 5 && (
-              <span className="text-xs text-muted-foreground self-center">
-                +{postWithTags.tags.length - 5} more
-              </span>
+        {/* Tags and Reminder display */}
+        {(hasTags || upcomingReminder) && (
+          <div className="mt-2 flex flex-wrap gap-1.5 items-center">
+            {/* Tags */}
+            {hasTags && (
+              <>
+                {postWithTags.tags.slice(0, 5).map((tag) => (
+                  <button
+                    key={tag.id}
+                    onClick={(e) => handleTagClick(e, tag.id, tag.name)}
+                    className="transition-transform hover:scale-105"
+                  >
+                    <TagBadge
+                      name={tag.name}
+                      color={tag.color}
+                      size="sm"
+                    />
+                  </button>
+                ))}
+                {postWithTags.tags.length > 5 && (
+                  <span className="text-xs text-muted-foreground self-center">
+                    +{postWithTags.tags.length - 5} more
+                  </span>
+                )}
+              </>
+            )}
+
+            {/* Reminder Badge */}
+            {upcomingReminder && (
+              <ReminderBadge
+                reminderDate={upcomingReminder.reminder_date}
+                onClick={() => onClick?.(post)}
+              />
             )}
           </div>
         )}

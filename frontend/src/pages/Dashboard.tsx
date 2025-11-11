@@ -17,6 +17,7 @@ import {
   NoPostsEmptyState,
   NoSearchResultsEmptyState,
 } from '@/components/posts';
+import { NotificationBell } from '@/components/reminders';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -72,6 +73,7 @@ const Dashboard = () => {
   // Custom header actions
   const headerActions = (
     <div className="flex items-center gap-2">
+      <NotificationBell />
       <span className="text-sm text-muted-foreground hidden sm:inline">
         {user?.username}
       </span>

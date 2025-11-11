@@ -3,6 +3,7 @@ import {
   getReminders,
   getUnreadCount,
   getReminderById,
+  getRemindersByPostId,
   createReminder,
   updateReminder,
   deleteReminder,
@@ -24,6 +25,7 @@ export const remindersKeys = {
     [...remindersKeys.lists(), { filter, limit, offset }] as const,
   details: () => [...remindersKeys.all, 'detail'] as const,
   detail: (id: number) => [...remindersKeys.details(), id] as const,
+  byPost: (postId: number) => [...remindersKeys.all, 'by-post', postId] as const,
   unreadCount: () => [...remindersKeys.all, 'unread-count'] as const,
 };
 
@@ -79,6 +81,20 @@ export const useReminder = (reminderId: number, enabled = true) => {
     queryFn: () => getReminderById(reminderId),
     staleTime: 5 * 60 * 1000, // 5 minutes
     enabled: enabled && reminderId > 0,
+  });
+};
+
+/**
+ * Fetch reminders for a specific post
+ * @param postId - Post ID
+ * @param enabled - Whether the query should run (default: true)
+ */
+export const usePostReminders = (postId: number, enabled = true) => {
+  return useQuery<Reminder[], Error>({
+    queryKey: remindersKeys.byPost(postId),
+    queryFn: () => getRemindersByPostId(postId),
+    staleTime: 2 * 60 * 1000, // 2 minutes
+    enabled: enabled && postId > 0,
   });
 };
 
@@ -145,10 +161,13 @@ export const useCreateReminder = () => {
         );
       }
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       // Invalidate all reminder queries to refetch with new data
       queryClient.invalidateQueries({ queryKey: remindersKeys.lists() });
       queryClient.invalidateQueries({ queryKey: remindersKeys.unreadCount() });
+
+      // Invalidate reminders for the specific post
+      queryClient.invalidateQueries({ queryKey: remindersKeys.byPost(data.post.id) });
 
       // Invalidate post details (they may show reminder status)
       queryClient.invalidateQueries({ queryKey: postsKeys.details() });
@@ -171,6 +190,9 @@ export const useUpdateReminder = () => {
       // Invalidate reminders list to refetch with updated reminder
       queryClient.invalidateQueries({ queryKey: remindersKeys.lists() });
 
+      // Invalidate reminders for the specific post
+      queryClient.invalidateQueries({ queryKey: remindersKeys.byPost(data.post.id) });
+
       // Invalidate post details (they may show reminder status)
       queryClient.invalidateQueries({ queryKey: postsKeys.details() });
     },
@@ -192,6 +214,9 @@ export const useDeleteReminder = () => {
       // Invalidate lists to refetch without deleted reminder
       queryClient.invalidateQueries({ queryKey: remindersKeys.lists() });
       queryClient.invalidateQueries({ queryKey: remindersKeys.unreadCount() });
+
+      // Invalidate all byPost queries (we don't know which post it was for)
+      queryClient.invalidateQueries({ queryKey: [...remindersKeys.all, 'by-post'] });
 
       // Invalidate post details (they may show reminder status)
       queryClient.invalidateQueries({ queryKey: postsKeys.details() });

@@ -845,22 +845,26 @@
   - Add test in `backend/reminders/test_api.py`
 
 #### 5.2.7 Integrate Reminders in Existing Components
-- [ ] Update `components/posts/PostCard.tsx`:
-  - Import `ReminderBadge`
-  - Fetch post's reminder (if exists) via React Query
-  - Show ReminderBadge if `post.reminder` exists
-  - Position: Next to tags or in metadata row
-- [ ] Update `components/posts/PostDetail.tsx`:
-  - Add "Set Reminder" button (if no reminder exists)
-  - If reminder exists: Show reminder details + "Edit" + "Delete" buttons
-  - Click "Set Reminder": Open CreateReminderDialog
-  - Click "Edit": Open dialog with pre-filled ReminderForm
-  - Click "Delete": Confirm dialog → Delete mutation
-  - Position: Below tags section, above notes
-- [ ] Update `pages/Dashboard.tsx`:
-  - Import `NotificationBell`
-  - Add to header (top-right, next to user menu)
-  - Ensure `useUnreadCount()` polling works
+- [x] Update `components/posts/PostCard.tsx`:
+  - Import `ReminderBadge` and `usePostReminders` hook
+  - Fetch post's reminders via `usePostReminders(post.id)`
+  - Show ReminderBadge for upcoming (non-triggered) reminder
+  - Position: Next to tags in footer section
+  - Implementation: Shows badge with formatted date, clicking opens post detail
+- [x] Update `components/posts/PostDetail.tsx`:
+  - Added reminder management section with Bell icon header
+  - Shows all reminders with ReminderBadge, triggered status, message, and created date
+  - "Set Reminder" button when no reminders exist
+  - "Add Another Reminder" button when reminders exist
+  - Edit button for non-triggered reminders (opens CreateReminderDialog)
+  - Delete button with confirmation for all reminders
+  - Position: Between Notes and Tags sections
+  - Integrated CreateReminderDialog component
+- [x] Update `pages/Dashboard.tsx`:
+  - Imported `NotificationBell` component
+  - Added to headerActions (left of username, before logout button)
+  - NotificationBell includes polling via `useUnreadCount()` with 60s interval
+  - Shows badge count and animated pulse for new notifications
 
 #### 5.2.8 Create Reminders Page
 - [ ] Create `pages/Reminders.tsx`:
