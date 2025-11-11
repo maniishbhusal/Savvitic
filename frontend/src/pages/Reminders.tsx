@@ -25,7 +25,6 @@ import type { ReminderFilter } from '@/lib/api';
  */
 const Reminders = () => {
   const [activeTab, setActiveTab] = useState<ReminderFilter>('upcoming');
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
 
   const { hasReminders, isLoading: isCheckingReminders } = useHasReminders();
@@ -39,13 +38,8 @@ const Reminders = () => {
     if (shouldShowEmailPrompt() && hasReminders) {
       setEmailModalOpen(true);
     }
-    setCreateDialogOpen(true);
-  };
-
-  const handleEditReminder = (reminderId: number) => {
-    // TODO: Implement edit functionality
-    // For now, this is handled within RemindersList component
-    console.log('Edit reminder:', reminderId);
+    // TODO: Implement create reminder dialog
+    console.log('Create reminder clicked');
   };
 
   return (
@@ -152,29 +146,7 @@ const Reminders = () => {
             </TabsList>
 
             <TabsContent value={activeTab}>
-              {reminders.length > 0 ? (
-                <RemindersList onEditReminder={handleEditReminder} />
-              ) : (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="rounded-full bg-muted p-6 mb-4">
-                    <Bell className="h-12 w-12 text-muted-foreground" />
-                  </div>
-                  <h3 className="text-xl font-semibold mb-2">
-                    No {activeTab} reminders
-                  </h3>
-                  <p className="text-muted-foreground mb-6 max-w-md">
-                    {activeTab === 'upcoming' && "You don't have any upcoming reminders."}
-                    {activeTab === 'triggered' && "No reminders have been triggered yet."}
-                    {activeTab === 'all' && "You haven't created any reminders yet."}
-                  </p>
-                  {activeTab !== 'triggered' && (
-                    <Button onClick={handleCreateReminder}>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Create Reminder
-                    </Button>
-                  )}
-                </div>
-              )}
+              <RemindersList filter={activeTab} />
             </TabsContent>
           </Tabs>
         )}

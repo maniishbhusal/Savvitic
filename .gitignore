@@ -25,6 +25,13 @@ Thumbs.db
 logs/
 backend/logs/
 
+# Celery Beat schedule database files
+backend/celerybeat-schedule
+backend/celerybeat-schedule.db
+backend/celerybeat-schedule.dat
+backend/celerybeat-schedule.bak
+backend/celerybeat-schedule.dir
+
 # Temporary files
 *.tmp
 temp/

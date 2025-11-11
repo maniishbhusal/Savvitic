@@ -8,9 +8,8 @@ import {
   MoreVertical,
   Trash2,
 } from 'lucide-react';
-import { format, isToday, isTomorrow, isThisWeek, startOfDay } from 'date-fns';
+import { format, isToday, isTomorrow, isThisWeek } from 'date-fns';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Card,
   CardContent,
@@ -42,23 +41,24 @@ import type { Reminder, ReminderFilter } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 interface RemindersListProps {
+  filter?: ReminderFilter;
   onEditReminder?: (reminder: Reminder) => void;
   className?: string;
 }
 
 /**
- * RemindersList - Comprehensive list of reminders with tabs, grouping, and actions
+ * RemindersList - Comprehensive list of reminders with grouping and actions
  * Displays reminders grouped by date with edit/delete actions
  */
 export const RemindersList = ({
+  filter = 'upcoming',
   onEditReminder,
   className,
 }: RemindersListProps) => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<ReminderFilter>('upcoming');
   const [reminderToDelete, setReminderToDelete] = useState<number | null>(null);
 
-  const { data: remindersData, isLoading } = useReminders(activeTab, 100, 0);
+  const { data: remindersData, isLoading } = useReminders(filter, 100, 0);
   const deleteReminderMutation = useDeleteReminder();
 
   const reminders = remindersData?.results || [];
@@ -119,7 +119,7 @@ export const RemindersList = ({
       },
     };
 
-    return states[activeTab];
+    return states[filter];
   };
 
   if (isLoading) {
@@ -135,54 +135,40 @@ export const RemindersList = ({
 
   return (
     <div className={cn('space-y-6', className)}>
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as ReminderFilter)}
-        className="w-full"
-      >
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-          <TabsTrigger value="triggered">Triggered</TabsTrigger>
-          <TabsTrigger value="all">All</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value={activeTab} className="space-y-6">
-          {reminders.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <div className="rounded-full bg-muted p-4 mb-4">
-                  <Bell className="h-8 w-8 text-muted-foreground" />
-                </div>
-                <h3 className="text-lg font-semibold mb-2">
-                  {getEmptyState().title}
-                </h3>
-                <p className="text-sm text-muted-foreground text-center max-w-md">
-                  {getEmptyState().description}
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            Object.entries(groupedReminders).map(([group, groupReminders]) => (
-              <div key={group} className="space-y-3">
-                <h3 className="text-sm font-semibold text-muted-foreground">
-                  {group}
-                </h3>
-                <div className="space-y-3">
-                  {groupReminders.map((reminder) => (
-                    <ReminderCard
-                      key={reminder.id}
-                      reminder={reminder}
-                      onEdit={onEditReminder}
-                      onDelete={(id) => setReminderToDelete(id)}
-                      onViewPost={handleViewPost}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))
-          )}
-        </TabsContent>
-      </Tabs>
+      {reminders.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <div className="rounded-full bg-muted p-4 mb-4">
+              <Bell className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">
+              {getEmptyState().title}
+            </h3>
+            <p className="text-sm text-muted-foreground text-center max-w-md">
+              {getEmptyState().description}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        Object.entries(groupedReminders).map(([group, groupReminders]) => (
+          <div key={group} className="space-y-3">
+            <h3 className="text-sm font-semibold text-muted-foreground">
+              {group}
+            </h3>
+            <div className="space-y-3">
+              {groupReminders.map((reminder) => (
+                <ReminderCard
+                  key={reminder.id}
+                  reminder={reminder}
+                  onEdit={onEditReminder}
+                  onDelete={(id) => setReminderToDelete(id)}
+                  onViewPost={handleViewPost}
+                />
+              ))}
+            </div>
+          </div>
+        ))
+      )}
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog
