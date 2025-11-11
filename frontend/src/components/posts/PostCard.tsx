@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Edit,
   Trash2,
-  Calendar,
   ArrowBigUp,
   MessageSquare,
   FileText,
@@ -127,13 +126,6 @@ export const PostCard = ({
     }
   };
 
-  const handleAddReminder = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (onAddReminder) {
-      onAddReminder(post);
-    }
-  };
-
   const handleOpenInReddit = (e: React.MouseEvent) => {
     e.stopPropagation();
     window.open(post.url, '_blank', 'noopener,noreferrer');
@@ -194,10 +186,6 @@ export const PostCard = ({
               <DropdownMenuItem onClick={handleEditNotes}>
                 <Edit className="mr-2 h-4 w-4" />
                 Edit Notes
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleAddReminder} disabled>
-                <Calendar className="mr-2 h-4 w-4" />
-                Add Reminder
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={handleDelete}
