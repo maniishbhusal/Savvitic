@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import {
   RemindersList,
   EmailCollectionModal,
+  CreateReminderFromList,
   shouldShowEmailPrompt,
 } from '@/components/reminders';
 import { useReminders, useHasReminders } from '@/hooks/useReminders';
@@ -26,20 +27,23 @@ import type { ReminderFilter } from '@/lib/api';
 const Reminders = () => {
   const [activeTab, setActiveTab] = useState<ReminderFilter>('upcoming');
   const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [createReminderOpen, setCreateReminderOpen] = useState(false);
 
   const { hasReminders, isLoading: isCheckingReminders } = useHasReminders();
   const { data: remindersData, isLoading, error } = useReminders(activeTab, 100, 0);
 
-  const reminders = remindersData?.results || [];
   const totalCount = remindersData?.count || 0;
 
   const handleCreateReminder = () => {
-    // Check if we should show email collection modal
+    // Open the create reminder dialog (will show post selection)
+    setCreateReminderOpen(true);
+  };
+
+  const handleReminderCreated = () => {
+    // Check if we should show email collection modal after first reminder
     if (shouldShowEmailPrompt() && hasReminders) {
       setEmailModalOpen(true);
     }
-    // TODO: Implement create reminder dialog
-    console.log('Create reminder clicked');
   };
 
   return (
@@ -152,9 +156,11 @@ const Reminders = () => {
         )}
       </main>
 
-      {/* Create Reminder Dialog - Note: Requires post selection */}
-      {/* This dialog is shown from PostDetail component, not standalone */}
-      {/* TODO: Add functionality to create reminders from existing posts */}
+      {/* Create Reminder Dialog */}
+      <CreateReminderFromList
+        open={createReminderOpen}
+        onOpenChange={setCreateReminderOpen}
+      />
 
       {/* Email Collection Modal */}
       <EmailCollectionModal

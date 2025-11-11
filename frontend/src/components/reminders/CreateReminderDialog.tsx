@@ -9,15 +9,22 @@ import { ReminderForm } from './ReminderForm';
 import { useCreateReminder } from '@/hooks/useReminders';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import type { SavedPost } from '@/lib/api';
 
 interface CreateReminderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  postId: number;
-  postTitle: string;
+  /** Post object (preferred) */
+  post?: SavedPost;
+  /** Legacy: Post ID (use post object instead) */
+  postId?: number;
+  /** Legacy: Post title (use post object instead) */
+  postTitle?: string;
   canCreateReminder?: boolean;
   currentReminderCount?: number;
   reminderLimit?: number;
+  /** Callback after successful reminder creation */
+  onSuccess?: () => void;
 }
 
 /**
@@ -27,17 +34,28 @@ interface CreateReminderDialogProps {
 export const CreateReminderDialog = ({
   open,
   onOpenChange,
-  postId,
-  postTitle,
+  post,
+  postId: legacyPostId,
+  postTitle: legacyPostTitle,
   canCreateReminder = true,
   currentReminderCount = 0,
   reminderLimit = 1,
+  onSuccess,
 }: CreateReminderDialogProps) => {
   const createReminderMutation = useCreateReminder();
 
+  // Support both post object and legacy postId/postTitle
+  const actualPostId = post?.id || legacyPostId;
+  const actualPostTitle = post?.title || legacyPostTitle || 'this post';
+
   const handleSubmit = async (reminderDate: string, message: string) => {
+    if (!actualPostId) {
+      toast.error('Post ID is required');
+      return;
+    }
+
     await createReminderMutation.mutateAsync({
-      post: postId,
+      post: actualPostId,
       reminder_date: reminderDate,
       message,
     });
@@ -53,6 +71,11 @@ export const CreateReminderDialog = ({
     });
 
     onOpenChange(false);
+
+    // Call onSuccess callback if provided
+    if (onSuccess) {
+      onSuccess();
+    }
   };
 
   return (
@@ -61,12 +84,12 @@ export const CreateReminderDialog = ({
         <DialogHeader>
           <DialogTitle>Set Reminder</DialogTitle>
           <DialogDescription className="line-clamp-2">
-            Set a reminder for: {postTitle}
+            Set a reminder for: {actualPostTitle}
           </DialogDescription>
         </DialogHeader>
 
         <ReminderForm
-          postId={postId}
+          postId={actualPostId || 0}
           onSubmit={handleSubmit}
           canCreateReminder={canCreateReminder}
           currentReminderCount={currentReminderCount}
