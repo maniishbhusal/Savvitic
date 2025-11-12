@@ -224,10 +224,12 @@ export const NotificationPreferences = ({
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1 flex-1">
             <Label htmlFor="enable-email" className="text-sm font-medium">
-              Enable email reminders
+              Email reminder notifications
             </Label>
             <p className="text-xs text-muted-foreground">
-              Receive email notifications in addition to in-app notifications
+              {user?.email_verified
+                ? "Send reminder notifications to your verified email"
+                : "Verify your email to enable reminder notifications"}
             </p>
           </div>
           <Switch

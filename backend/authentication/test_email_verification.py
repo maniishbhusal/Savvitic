@@ -184,10 +184,11 @@ class TestVerifyEmailView:
         assert response.status_code == status.HTTP_302_FOUND
         assert 'verify-email-success' in response.url
 
-        # Check user is now verified
+        # Check user is now verified and notifications auto-enabled
         user_with_unverified_email.refresh_from_db()
         assert user_with_unverified_email.email_verified is True
         assert user_with_unverified_email.email_verification_token is None
+        assert user_with_unverified_email.email_notifications_enabled is True  # Auto-enabled
 
     def test_verify_email_invalid_token(self, api_client):
         """Test verification with invalid token"""

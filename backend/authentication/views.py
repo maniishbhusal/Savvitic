@@ -452,14 +452,20 @@ class VerifyEmailView(APIView):
                 frontend_url = settings.FRONTEND_URL.rstrip('/')
                 return redirect(f"{frontend_url}/verify-email-error?reason=expired")
 
-            # Mark email as verified and clear token
+            # Mark email as verified, clear token, and auto-enable email notifications
             user.email_verified = True
             user.email_verification_token = None
             user.email_verification_sent_at = None
-            user.save(update_fields=['email_verified', 'email_verification_token', 'email_verification_sent_at'])
+            user.email_notifications_enabled = True  # Auto-enable after verification
+            user.save(update_fields=[
+                'email_verified',
+                'email_verification_token',
+                'email_verification_sent_at',
+                'email_notifications_enabled'
+            ])
 
             logger.info(
-                f"Email verified successfully for user {user.id}",
+                f"Email verified successfully for user {user.id}, notifications auto-enabled",
                 extra={'user_id': user.id, 'email': user.notification_email}
             )
 
