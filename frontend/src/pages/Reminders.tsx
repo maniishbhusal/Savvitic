@@ -8,10 +8,11 @@ import {
   RemindersList,
   EmailCollectionModal,
   CreateReminderFromList,
+  CreateReminderDialog,
 } from '@/components/reminders';
 import { useReminders, useHasReminders } from '@/hooks/useReminders';
 import { useAuth } from '@/contexts/AuthContext';
-import type { ReminderFilter } from '@/lib/api';
+import type { ReminderFilter, Reminder } from '@/lib/api';
 
 /**
  * Reminders Page
@@ -28,6 +29,8 @@ const Reminders = () => {
   const [activeTab, setActiveTab] = useState<ReminderFilter>('upcoming');
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [createReminderOpen, setCreateReminderOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
 
   const { user } = useAuth();
   const { hasReminders, isLoading: isCheckingReminders } = useHasReminders();
@@ -38,6 +41,11 @@ const Reminders = () => {
   const handleCreateReminder = () => {
     // Open the create reminder dialog (will show post selection)
     setCreateReminderOpen(true);
+  };
+
+  const handleEditReminder = (reminder: Reminder) => {
+    setEditingReminder(reminder);
+    setEditDialogOpen(true);
   };
 
   const handleReminderCreated = () => {
@@ -151,7 +159,10 @@ const Reminders = () => {
             </TabsList>
 
             <TabsContent value={activeTab}>
-              <RemindersList filter={activeTab} />
+              <RemindersList
+                filter={activeTab}
+                onEditReminder={handleEditReminder}
+              />
             </TabsContent>
           </Tabs>
         )}
@@ -162,6 +173,24 @@ const Reminders = () => {
         open={createReminderOpen}
         onOpenChange={setCreateReminderOpen}
       />
+
+      {/* Edit Reminder Dialog */}
+      {editingReminder && (
+        <CreateReminderDialog
+          open={editDialogOpen}
+          onOpenChange={(open) => {
+            setEditDialogOpen(open);
+            // Reset editing reminder when dialog closes
+            if (!open) {
+              setEditingReminder(null);
+            }
+          }}
+          postId={editingReminder.post.id}
+          postTitle={editingReminder.post.title}
+          reminder={editingReminder}
+          isEditing={true}
+        />
+      )}
 
       {/* Email Collection Modal - Shows if user doesn't have email configured */}
       <EmailCollectionModal

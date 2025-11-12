@@ -588,12 +588,20 @@ export const PostDetail = ({
       {post && (
         <CreateReminderDialog
           open={reminderDialogOpen}
-          onOpenChange={setReminderDialogOpen}
+          onOpenChange={(open) => {
+            setReminderDialogOpen(open);
+            // Reset editing reminder when dialog closes
+            if (!open) {
+              setEditingReminder(null);
+            }
+          }}
           postId={post.id}
           postTitle={post.title}
           canCreateReminder={true}
           currentReminderCount={reminders.length}
           reminderLimit={-1}
+          reminder={editingReminder || undefined}
+          isEditing={!!editingReminder}
         />
       )}
     </Dialog>
