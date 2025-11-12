@@ -7,6 +7,11 @@ interface User {
   username: string;
   reddit_id: string;
   email: string;
+  notification_email?: string | null;
+  email_notifications_enabled?: boolean;
+  email_verified?: boolean;
+  email_verification_sent_at?: string | null;
+  has_reddit_auth?: boolean;
 }
 
 interface AuthContextType {
@@ -16,6 +21,7 @@ interface AuthContextType {
   login: () => void;
   logout: () => void;
   setTokens: (accessToken: string, refreshToken: string, expiresAt?: number) => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -84,6 +90,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshUser = async () => {
+    try {
+      const response = await api.get('/auth/profile/');
+      setUser(response.data);
+    } catch (error) {
+      console.error('Failed to refresh user profile:', error);
+    }
+  };
+
   const logout = async () => {
     try {
       const refreshToken = getRefreshToken();
@@ -111,6 +126,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         setTokens,
+        refreshUser,
       }}
     >
       {children}

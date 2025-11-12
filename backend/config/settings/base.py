@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "subscriptions",
     "posts",
     "tags",
+    "reminders",
 ]
 
 
@@ -160,6 +161,10 @@ REDDIT_CLIENT_ID = os.getenv('REDDIT_CLIENT_ID')
 REDDIT_CLIENT_SECRET = os.getenv('REDDIT_CLIENT_SECRET')
 REDDIT_REDIRECT_URI = os.getenv('REDDIT_REDIRECT_URI')
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+
+# Email Settings
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Savvitic <noreply@savvitic.com>')
+EMAIL_VERIFICATION_EXPIRY_HOURS = 24  # Token expires after 24 hours
 
 # Celery Configuration
 CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', 'redis://localhost:6379/0')

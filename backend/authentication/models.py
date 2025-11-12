@@ -32,7 +32,37 @@ class User(AbstractUser):
         blank=True,
         help_text="When the Reddit access token expires"
     )
-    
+
+    # Email notification fields (optional - for reminder notifications)
+    notification_email = models.EmailField(
+        null=True,
+        blank=True,
+        help_text="Optional email for reminder notifications (not required for signup)"
+    )
+    email_notifications_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable email notifications for reminders"
+    )
+
+    # Email verification fields
+    email_verified = models.BooleanField(
+        default=False,
+        help_text="Whether the notification email has been verified"
+    )
+    email_verification_token = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        unique=True,
+        db_index=True,
+        help_text="Token for email verification"
+    )
+    email_verification_sent_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the verification email was last sent"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -64,6 +94,29 @@ class User(AbstractUser):
         # Refresh 5 minutes before expiration
         buffer_time = timedelta(minutes=5)
         return timezone.now() >= (self.reddit_token_expires_at - buffer_time)
+
+    @property
+    def is_email_verification_expired(self):
+        """Check if email verification token is expired (24 hours)"""
+        from django.conf import settings
+        if not self.email_verification_sent_at:
+            return True
+        expiry_hours = getattr(settings, 'EMAIL_VERIFICATION_EXPIRY_HOURS', 24)
+        expiry_time = self.email_verification_sent_at + timedelta(hours=expiry_hours)
+        return timezone.now() >= expiry_time
+
+    def generate_verification_token(self):
+        """Generate and save a new email verification token"""
+        self.email_verification_token = secrets.token_urlsafe(32)
+        self.email_verification_sent_at = timezone.now()
+        self.save(update_fields=['email_verification_token', 'email_verification_sent_at'])
+        return self.email_verification_token
+
+    def clear_verification_token(self):
+        """Clear email verification token after successful verification"""
+        self.email_verification_token = None
+        self.email_verification_sent_at = None
+        self.save(update_fields=['email_verification_token', 'email_verification_sent_at'])
 
     def refresh_reddit_token(self):
         """Refresh Reddit access token using refresh token"""

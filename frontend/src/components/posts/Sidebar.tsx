@@ -15,10 +15,13 @@ import {
   Video,
   Settings,
   Tags,
+  Bell,
 } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { usePosts, useSubreddits } from '@/hooks/usePosts';
 import { useTags, useCreateTag, useUpdateTag, useDeleteTag } from '@/hooks/useTags';
+import { useUnreadCount } from '@/hooks/useReminders';
 import { TagBadge, TagManager, CreateTagDialog } from '@/components/tags';
 import type { PostType } from '@/lib/api';
 
@@ -65,6 +68,7 @@ export const PostsSidebar = ({
   onFilterChange,
   className,
 }: PostsSidebarProps) => {
+  const location = useLocation();
   const [isSubredditsOpen, setIsSubredditsOpen] = useState(true);
   const [isPostTypesOpen, setIsPostTypesOpen] = useState(false);
   const [isTagsOpen, setIsTagsOpen] = useState(true);
@@ -75,6 +79,9 @@ export const PostsSidebar = ({
   const { data: allPosts, isLoading: isLoadingPosts } = usePosts();
   const { data: subreddits, isLoading: isLoadingSubreddits } = useSubreddits();
   const { data: tags = [], isLoading: isLoadingTags } = useTags();
+  const { data: unreadData } = useUnreadCount();
+
+  const unreadCount = unreadData?.unread_count || 0;
 
   // Tag mutations
   const createTagMutation = useCreateTag();
@@ -409,6 +416,25 @@ export const PostsSidebar = ({
               )}
             </CollapsibleContent>
           </Collapsible>
+
+          {/* Reminders Link */}
+          <Link to="/reminders">
+            <Button
+              variant={location.pathname === '/reminders' ? 'secondary' : 'ghost'}
+              className={cn(
+                'w-full justify-start font-medium',
+                location.pathname === '/reminders' && 'bg-secondary'
+              )}
+            >
+              <Bell className="h-4 w-4 mr-2" />
+              Reminders
+              {unreadCount > 0 && (
+                <Badge variant="destructive" className="ml-auto text-xs">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Badge>
+              )}
+            </Button>
+          </Link>
 
           {/* Downloads - Phase 8 */}
           <Button

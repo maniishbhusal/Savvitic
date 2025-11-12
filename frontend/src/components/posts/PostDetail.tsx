@@ -3,7 +3,6 @@ import ReactMarkdown from 'react-markdown';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -22,12 +21,17 @@ import {
   Save,
   AlertCircle,
   Tags,
+  Bell,
+  Edit as EditIcon,
 } from 'lucide-react';
 import { useUpdatePostNotes, useDeletePost, useFormatRedditDate, usePost } from '@/hooks/usePosts';
 import { useTags, useAddTagsToPost, useRemoveTagFromPost, useCreateTag } from '@/hooks/useTags';
+import { usePostReminders, useDeleteReminder } from '@/hooks/useReminders';
 import { TagPicker, TagBadge } from '@/components/tags';
+import { CreateReminderDialog, ReminderBadge } from '@/components/reminders';
 import { toast } from 'sonner';
-import type { SavedPost, Tag } from '@/lib/api';
+import { format } from 'date-fns';
+import type { SavedPost, Tag, Reminder } from '@/lib/api';
 
 interface PostDetailProps {
   /** Post to display */
@@ -69,6 +73,8 @@ export const PostDetail = ({
 }: PostDetailProps) => {
   const [notes, setNotes] = useState(post?.notes || '');
   const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [reminderDialogOpen, setReminderDialogOpen] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
 
   const updateNotesMutation = useUpdatePostNotes();
   const deleteMutation = useDeletePost();
@@ -81,6 +87,12 @@ export const PostDetail = ({
   const addTagsMutation = useAddTagsToPost();
   const removeTagMutation = useRemoveTagFromPost();
   const createTagMutation = useCreateTag();
+
+  // Reminders hooks
+  const { data: reminders = [] } = usePostReminders(post?.id || 0, !!post);
+  const deleteReminderMutation = useDeleteReminder();
+  const hasReminder = reminders.length > 0;
+  const upcomingReminder = reminders.find(r => !r.is_triggered);
 
   // Hooks must be called unconditionally
   const formattedDate = useFormatRedditDate(post?.saved_at || '');
@@ -187,6 +199,31 @@ export const PostDetail = ({
     });
   };
 
+  const handleSetReminder = () => {
+    setReminderDialogOpen(true);
+    setEditingReminder(null);
+  };
+
+  const handleEditReminder = (reminder: Reminder) => {
+    setEditingReminder(reminder);
+    setReminderDialogOpen(true);
+  };
+
+  const handleDeleteReminder = (reminderId: number) => {
+    if (!confirm('Are you sure you want to delete this reminder?')) {
+      return;
+    }
+
+    deleteReminderMutation.mutate(reminderId, {
+      onSuccess: () => {
+        toast.success('Reminder deleted successfully');
+      },
+      onError: (error) => {
+        toast.error('Failed to delete reminder: ' + error.message);
+      },
+    });
+  };
+
   // Get current tags from postDetail
   const currentTags = postDetail?.tags || [];
 
@@ -197,12 +234,12 @@ export const PostDetail = ({
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-xl mb-2">{post.title}</DialogTitle>
-              <DialogDescription className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap text-sm text-muted-foreground">
                 <Badge variant="outline">r/{post.subreddit}</Badge>
-                <span className="text-muted-foreground">by u/{post.author}</span>
+                <span>by u/{post.author}</span>
                 <span>•</span>
                 <span>Posted {formattedCreatedDate}</span>
-              </DialogDescription>
+              </div>
             </div>
             <Badge variant="secondary">{post.post_type}</Badge>
           </div>
@@ -372,6 +409,90 @@ export const PostDetail = ({
 
           <Separator />
 
+          {/* Reminders */}
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <Bell className="h-4 w-4 text-muted-foreground" />
+              <h4 className="text-sm font-medium">Reminders</h4>
+            </div>
+
+            {/* Display existing reminders */}
+            {hasReminder ? (
+              <div className="space-y-3">
+                {reminders.map((reminder) => (
+                  <div
+                    key={reminder.id}
+                    className="p-3 bg-muted rounded-lg flex items-start justify-between gap-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <ReminderBadge reminderDate={reminder.reminder_date} />
+                        {reminder.is_triggered && (
+                          <Badge variant="secondary" className="text-xs">
+                            Triggered
+                          </Badge>
+                        )}
+                      </div>
+                      {reminder.message && (
+                        <p className="text-sm text-muted-foreground">
+                          {reminder.message}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Created {format(new Date(reminder.created_at), 'MMM d, yyyy')}
+                      </p>
+                    </div>
+                    <div className="flex gap-1">
+                      {!reminder.is_triggered && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleEditReminder(reminder)}
+                        >
+                          <EditIcon className="h-4 w-4" />
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDeleteReminder(reminder.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Add another reminder button */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSetReminder}
+                  className="w-full"
+                >
+                  <Bell className="mr-2 h-4 w-4" />
+                  Add Another Reminder
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground italic">
+                  No reminders set for this post.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSetReminder}
+                >
+                  <Bell className="mr-2 h-4 w-4" />
+                  Set Reminder
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
           {/* Tags */}
           <div>
             <div className="flex items-center gap-2 mb-3">
@@ -462,6 +583,27 @@ export const PostDetail = ({
           </div>
         </DialogFooter>
       </DialogContent>
+
+      {/* Reminder Dialog */}
+      {post && (
+        <CreateReminderDialog
+          open={reminderDialogOpen}
+          onOpenChange={(open) => {
+            setReminderDialogOpen(open);
+            // Reset editing reminder when dialog closes
+            if (!open) {
+              setEditingReminder(null);
+            }
+          }}
+          postId={post.id}
+          postTitle={post.title}
+          canCreateReminder={true}
+          currentReminderCount={reminders.length}
+          reminderLimit={-1}
+          reminder={editingReminder || undefined}
+          isEditing={!!editingReminder}
+        />
+      )}
     </Dialog>
   );
 };

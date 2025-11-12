@@ -1,0 +1,24 @@
+VERIFY YOUR EMAIL - SAVVITIC
+===============================
+
+Hi {{ username }},
+
+Thank you for setting up email notifications for your reminders! To start receiving reminder notifications at {{ email }}, please verify your email address.
+
+VERIFY YOUR EMAIL:
+{{ verification_link }}
+
+IMPORTANT: This verification link will expire in {{ expiry_hours }} hours. If you didn't request this email, you can safely ignore it.
+
+Once verified, you'll start receiving email notifications for your reminders. You can manage your notification preferences anytime from your Settings page.
+
+---
+
+Savvitic - Your Reddit Saves, Organized
+Open Source • Free Forever
+
+Manage Settings: {{ frontend_url }}/settings
+GitHub: https://github.com/yourusername/savvitic
+
+This email was sent to {{ email }} because you added it for reminder notifications.
+You can update your notification preferences at any time.

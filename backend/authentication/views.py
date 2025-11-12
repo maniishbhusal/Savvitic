@@ -178,22 +178,46 @@ class RedditCallbackView(APIView):
 class UserProfileView(APIView):
     """Get authenticated user's profile"""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request):
         serializer = UserSerializer(request.user)
         return Response(serializer.data)
-    
+
     def patch(self, request):
+        from authentication.tasks import send_verification_email_task
+
+        user = request.user
+        old_email = user.notification_email
+
         serializer = UserSerializer(
-            request.user, 
-            data=request.data, 
+            user,
+            data=request.data,
             partial=True
         )
         if serializer.is_valid():
-            serializer.save()
+            user = serializer.save()
+
+            # Check if notification_email was changed
+            new_email = user.notification_email
+            if 'notification_email' in request.data and new_email != old_email:
+                if new_email:
+                    # Email was added or changed - require re-verification
+                    user.email_verified = False
+                    user.email_notifications_enabled = False  # Disable until verified
+                    user.save(update_fields=['email_verified', 'email_notifications_enabled'])
+
+                    # Generate token and send verification email
+                    user.generate_verification_token()
+                    send_verification_email_task.delay(user.id)
+
+                    logger.info(
+                        f"Email changed for user {user.id}, verification email sent",
+                        extra={'user_id': user.id, 'new_email': new_email}
+                    )
+
             return Response(serializer.data)
         return Response(
-            serializer.errors, 
+            serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -322,3 +346,145 @@ class CustomTokenRefreshView(BaseTokenRefreshView):
             response.data['expires_at'] = access_token_expires_at
 
         return response
+
+
+class SendVerificationEmailView(APIView):
+    """Send or resend email verification email"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from authentication.tasks import send_verification_email_task
+        from django.core.cache import cache
+
+        user = request.user
+
+        # Check if user has notification email
+        if not user.notification_email:
+            return Response(
+                {
+                    'error': 'No notification email set. Please add an email first.',
+                    'code': 'NO_EMAIL'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Check if email is already verified
+        if user.email_verified:
+            return Response(
+                {
+                    'message': 'Email is already verified',
+                    'code': 'ALREADY_VERIFIED'
+                },
+                status=status.HTTP_200_OK
+            )
+
+        # Rate limiting: 3 emails per hour per user
+        cache_key = f'email_verification_limit_{user.id}'
+        send_count = cache.get(cache_key, 0)
+
+        if send_count >= 3:
+            return Response(
+                {
+                    'error': 'Too many verification emails sent. Please try again later.',
+                    'code': 'RATE_LIMIT_EXCEEDED'
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
+        try:
+            # Generate new verification token
+            token = user.generate_verification_token()
+
+            # Send verification email via Celery
+            send_verification_email_task.delay(user.id)
+
+            # Increment rate limit counter (1 hour expiry)
+            cache.set(cache_key, send_count + 1, 3600)
+
+            logger.info(
+                f"Verification email triggered for user {user.id}",
+                extra={'user_id': user.id, 'email': user.notification_email}
+            )
+
+            return Response({
+                'message': 'Verification email sent successfully. Please check your inbox.',
+                'email': user.notification_email,
+                'expires_in_hours': settings.EMAIL_VERIFICATION_EXPIRY_HOURS
+            })
+
+        except Exception as e:
+            logger.error(
+                f"Failed to send verification email for user {user.id}: {str(e)}",
+                exc_info=True,
+                extra={'user_id': user.id}
+            )
+            return Response(
+                {
+                    'error': 'Failed to send verification email. Please try again.',
+                    'code': 'EMAIL_SEND_FAILED'
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class VerifyEmailView(APIView):
+    """Verify email using token from email link"""
+    permission_classes = []  # Public endpoint
+    authentication_classes = []  # No authentication required
+
+    def get(self, request, token):
+        from authentication.models import User
+
+        try:
+            # Find user by verification token
+            user = User.objects.get(
+                email_verification_token=token,
+                email_verified=False
+            )
+
+            # Check if token is expired
+            if user.is_email_verification_expired:
+                logger.warning(
+                    f"Expired verification token used for user {user.id}",
+                    extra={'user_id': user.id}
+                )
+                # Redirect to frontend error page
+                frontend_url = settings.FRONTEND_URL.rstrip('/')
+                return redirect(f"{frontend_url}/verify-email-error?reason=expired")
+
+            # Mark email as verified, clear token, and auto-enable email notifications
+            user.email_verified = True
+            user.email_verification_token = None
+            user.email_verification_sent_at = None
+            user.email_notifications_enabled = True  # Auto-enable after verification
+            user.save(update_fields=[
+                'email_verified',
+                'email_verification_token',
+                'email_verification_sent_at',
+                'email_notifications_enabled'
+            ])
+
+            logger.info(
+                f"Email verified successfully for user {user.id}, notifications auto-enabled",
+                extra={'user_id': user.id, 'email': user.notification_email}
+            )
+
+            # Redirect to frontend success page
+            frontend_url = settings.FRONTEND_URL.rstrip('/')
+            return redirect(f"{frontend_url}/verify-email-success")
+
+        except User.DoesNotExist:
+            logger.warning(
+                f"Invalid or already used verification token: {token[:10]}..."
+            )
+            # Redirect to frontend error page
+            frontend_url = settings.FRONTEND_URL.rstrip('/')
+            return redirect(f"{frontend_url}/verify-email-error?reason=invalid")
+
+        except Exception as e:
+            logger.error(
+                f"Error during email verification: {str(e)}",
+                exc_info=True
+            )
+            frontend_url = settings.FRONTEND_URL.rstrip('/')
+            return redirect(f"{frontend_url}/verify-email-error?reason=error")

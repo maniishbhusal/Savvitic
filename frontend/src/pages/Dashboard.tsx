@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { LogOut, AlertCircle, Loader2 } from 'lucide-react';
+import { LogOut, AlertCircle, Loader2, Settings } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   DashboardLayout,
   WelcomeModal,
@@ -17,6 +18,7 @@ import {
   NoPostsEmptyState,
   NoSearchResultsEmptyState,
 } from '@/components/posts';
+import { NotificationBell } from '@/components/reminders';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -72,6 +74,13 @@ const Dashboard = () => {
   // Custom header actions
   const headerActions = (
     <div className="flex items-center gap-2">
+      <NotificationBell />
+      <Link to="/settings">
+        <Button variant="ghost" size="sm">
+          <Settings className="w-4 h-4 sm:mr-2" />
+          <span className="hidden sm:inline">Settings</span>
+        </Button>
+      </Link>
       <span className="text-sm text-muted-foreground hidden sm:inline">
         {user?.username}
       </span>

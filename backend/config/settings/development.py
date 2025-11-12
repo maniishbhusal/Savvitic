@@ -46,5 +46,10 @@ DATABASES = {
     }
 }
 
-# For testing, use a real backend in production
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Email backend for development
+# Option 1: Console backend - prints to Celery worker console
+# EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Option 2: File backend - saves emails to files (easier to see in development)
+EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+EMAIL_FILE_PATH = BASE_DIR.parent / "sent_emails"  # Emails saved to backend/sent_emails/

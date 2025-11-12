@@ -5,7 +5,9 @@ from .views import (
     UserProfileView,
     LogoutView,
     RefreshRedditTokenView,
-    RedditTokenStatusView
+    RedditTokenStatusView,
+    SendVerificationEmailView,
+    VerifyEmailView,
 )
 
 app_name = 'authentication'
@@ -17,4 +19,6 @@ urlpatterns = [
     path('reddit/status/', RedditTokenStatusView.as_view(), name='reddit-status'),
     path('profile/', UserProfileView.as_view(), name='user-profile'),
     path('logout/', LogoutView.as_view(), name='logout'),
+    path('send-verification-email/', SendVerificationEmailView.as_view(), name='send-verification-email'),
+    path('verify-email/<str:token>/', VerifyEmailView.as_view(), name='verify-email'),
 ]

@@ -40,8 +40,10 @@ def debug_task(self):
 
 # Celery Beat schedule for periodic tasks
 app.conf.beat_schedule = {
-    'send-due-reminders-every-15-minutes': {
-        'task': 'reminders.tasks.send_due_reminders',
+    # Fallback task to catch missed reminders (safety net)
+    # Primary triggering is done via scheduled tasks in reminders/tasks.py
+    'cleanup-missed-reminders-every-15-minutes': {
+        'task': 'reminders.tasks.cleanup_missed_reminders',
         'schedule': crontab(minute='*/15'),  # Every 15 minutes
     },
 }

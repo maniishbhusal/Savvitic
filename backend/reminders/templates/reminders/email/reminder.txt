@@ -1,0 +1,35 @@
+🔔 SAVVITIC REMINDER
+================================================================================
+
+Hi {{ username }},
+
+You asked to be reminded about this Reddit post:
+
+POST TITLE:
+{{ post_title }}
+
+SUBREDDIT:
+r/{{ post_subreddit }}
+
+{% if custom_message %}
+YOUR NOTE:
+{{ custom_message }}
+
+{% endif %}
+--------------------------------------------------------------------------------
+
+VIEW IN SAVVITIC:
+{{ dashboard_link }}
+
+VIEW ON REDDIT:
+{{ post_url }}
+
+--------------------------------------------------------------------------------
+
+MANAGE PREFERENCES:
+You can manage your notification preferences at:
+{{ settings_link }}
+
+This reminder was sent by Savvitic — Your Reddit saved posts manager.
+
+© {% now "Y" %} Savvitic. All rights reserved.

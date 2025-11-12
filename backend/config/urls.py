@@ -28,6 +28,9 @@ urlpatterns = [
 
     # Tags
     path('api/tags/', include('tags.urls')),
+
+    # Reminders
+    path('api/reminders/', include('reminders.urls')),
 ]
 
 # Django Debug Toolbar (development only)

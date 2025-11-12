@@ -462,4 +462,185 @@ export const removeTagFromPost = async (postId: number, tagId: number): Promise<
   await api.delete(`/posts/${postId}/tags/${tagId}/`);
 };
 
+// =====================
+// Reminders API
+// =====================
+
+export interface PostInReminder {
+  id: number;
+  title: string;
+  subreddit: string;
+  thumbnail: string | null;
+  url: string;
+}
+
+export interface Reminder {
+  id: number;
+  post: PostInReminder;
+  reminder_date: string;
+  message: string;
+  is_triggered: boolean;
+  is_read: boolean;
+  is_snoozed: boolean;
+  triggered_at: string | null;
+  read_at: string | null;
+  email_sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RemindersListResponse {
+  count: number;
+  limit: number;
+  offset: number;
+  results: Reminder[];
+}
+
+export interface CreateReminderData {
+  post: number;  // Post ID
+  reminder_date: string;  // ISO datetime string
+  message?: string;
+}
+
+export interface UpdateReminderData {
+  reminder_date?: string;
+  message?: string;
+}
+
+export interface UnreadCountResponse {
+  unread_count: number;
+}
+
+export interface UpdateEmailPreferencesData {
+  notification_email?: string;
+  email_notifications_enabled?: boolean;
+}
+
+export type ReminderFilter = 'upcoming' | 'triggered' | 'all';
+
+/**
+ * Get list of reminders with optional filtering
+ */
+export const getReminders = async (
+  filter: ReminderFilter = 'all',
+  limit = 20,
+  offset = 0
+): Promise<RemindersListResponse> => {
+  const params = new URLSearchParams();
+  params.append('filter', filter);
+  params.append('limit', limit.toString());
+  params.append('offset', offset.toString());
+
+  const response = await api.get(`/reminders/?${params.toString()}`);
+  return response.data;
+};
+
+/**
+ * Get count of unread triggered reminders (for notification badge)
+ */
+export const getUnreadCount = async (): Promise<UnreadCountResponse> => {
+  const response = await api.get('/reminders/unread-count/');
+  return response.data;
+};
+
+/**
+ * Get single reminder details
+ */
+export const getReminderById = async (id: number): Promise<Reminder> => {
+  const response = await api.get(`/reminders/${id}/`);
+  return response.data;
+};
+
+/**
+ * Get reminders for a specific post
+ */
+export const getRemindersByPostId = async (postId: number): Promise<Reminder[]> => {
+  const response = await api.get(`/reminders/?post=${postId}`);
+  return response.data.results;
+};
+
+/**
+ * Create a new reminder
+ */
+export const createReminder = async (data: CreateReminderData): Promise<Reminder> => {
+  const response = await api.post('/reminders/', data);
+  return response.data;
+};
+
+/**
+ * Update an existing reminder
+ */
+export const updateReminder = async (
+  id: number,
+  data: UpdateReminderData
+): Promise<Reminder> => {
+  const response = await api.patch(`/reminders/${id}/`, data);
+  return response.data;
+};
+
+/**
+ * Delete a reminder
+ */
+export const deleteReminder = async (id: number): Promise<void> => {
+  await api.delete(`/reminders/${id}/`);
+};
+
+/**
+ * Mark a reminder as read
+ */
+export const markReminderAsRead = async (id: number): Promise<Reminder> => {
+  const response = await api.post(`/reminders/${id}/mark-read/`);
+  return response.data;
+};
+
+/**
+ * Update user's email notification preferences
+ * Uses the user profile endpoint with PATCH method
+ */
+export const updateNotificationEmail = async (
+  email: string,
+  enabled: boolean
+): Promise<void> => {
+  await api.patch('/auth/profile/', {
+    notification_email: email,
+    email_notifications_enabled: enabled,
+  });
+};
+
+/**
+ * Send a test reminder email to verify email configuration
+ */
+export const sendTestEmail = async (email: string): Promise<void> => {
+  await api.post('/reminders/send-test-email/', {
+    email,
+  });
+};
+
+// =====================
+// Email Verification API
+// =====================
+
+export interface SendVerificationEmailResponse {
+  message: string;
+  email: string;
+  expires_in_hours: number;
+}
+
+/**
+ * Send or resend email verification email
+ */
+export const sendVerificationEmail = async (): Promise<SendVerificationEmailResponse> => {
+  const response = await api.post('/auth/send-verification-email/');
+  return response.data;
+};
+
+/**
+ * Verify email using token (handled via backend redirect)
+ * This is typically called by clicking the link in the email
+ */
+export const verifyEmail = async (token: string): Promise<void> => {
+  const response = await api.get(`/auth/verify-email/${token}/`);
+  return response.data;
+};
+
 export default api;
