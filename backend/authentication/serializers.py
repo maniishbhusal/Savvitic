@@ -10,6 +10,7 @@ class UserSerializer(serializers.ModelSerializer):
     has_reddit_auth = serializers.BooleanField(read_only=True)
     is_reddit_token_expired = serializers.BooleanField(read_only=True)
     needs_reddit_token_refresh = serializers.BooleanField(read_only=True)
+    is_email_verification_expired = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = User
@@ -20,9 +21,12 @@ class UserSerializer(serializers.ModelSerializer):
             'reddit_id',
             'notification_email',
             'email_notifications_enabled',
+            'email_verified',
+            'email_verification_sent_at',
             'has_reddit_auth',
             'is_reddit_token_expired',
             'needs_reddit_token_refresh',
+            'is_email_verification_expired',
             'reddit_token_expires_at',
             'created_at',
             'updated_at',
@@ -30,6 +34,8 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'reddit_id',
+            'email_verified',
+            'email_verification_sent_at',
             'reddit_token_expires_at',
             'created_at',
             'updated_at',

@@ -9,6 +9,9 @@ interface User {
   email: string;
   notification_email?: string | null;
   email_notifications_enabled?: boolean;
+  email_verified?: boolean;
+  email_verification_sent_at?: string | null;
+  has_reddit_auth?: boolean;
 }
 
 interface AuthContextType {

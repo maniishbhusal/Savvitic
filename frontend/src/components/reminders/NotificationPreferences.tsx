@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Send, CheckCircle2 } from 'lucide-react';
+import { Loader2, Send, CheckCircle2, Mail, AlertCircle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { updateNotificationEmail, sendTestEmail } from '@/lib/api';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { updateNotificationEmail, sendTestEmail, sendVerificationEmail } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
@@ -25,8 +27,11 @@ export const NotificationPreferences = ({
   const [enabled, setEnabled] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
+  const [isSendingVerification, setIsSendingVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
+  const [canResendVerification, setCanResendVerification] = useState(true);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   // Initialize from user data
   useEffect(() => {
@@ -124,9 +129,97 @@ export const NotificationPreferences = ({
     }
   };
 
+  const handleResendVerification = async () => {
+    setError(null);
+    setIsSendingVerification(true);
+
+    try {
+      const response = await sendVerificationEmail();
+
+      toast.success('Verification email sent!', {
+        description: `Check your inbox at ${response.email}. Link expires in ${response.expires_in_hours} hours.`,
+      });
+
+      // Start cooldown (60 seconds)
+      setCanResendVerification(false);
+      setResendCooldown(60);
+
+      // Refresh user to get updated email_verification_sent_at
+      await refreshUser();
+    } catch (err: any) {
+      if (err.response?.data?.code === 'RATE_LIMIT_EXCEEDED') {
+        toast.error('Too many verification emails sent', {
+          description: 'Please wait before trying again.',
+        });
+      } else if (err.response?.data?.code === 'ALREADY_VERIFIED') {
+        toast.info('Email already verified!');
+        await refreshUser();
+      } else {
+        toast.error('Failed to send verification email. Please try again.');
+      }
+    } finally {
+      setIsSendingVerification(false);
+    }
+  };
+
+  // Cooldown timer for resend verification
+  useEffect(() => {
+    if (resendCooldown > 0) {
+      const timer = setTimeout(() => {
+        setResendCooldown(resendCooldown - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    } else if (resendCooldown === 0 && !canResendVerification) {
+      setCanResendVerification(true);
+    }
+  }, [resendCooldown, canResendVerification]);
+
   return (
     <div className={className}>
       <div className="space-y-6">
+        {/* Email Verification Warning */}
+        {user?.notification_email && !user?.email_verified && (
+          <Alert className="border-yellow-500/50 bg-yellow-50 dark:bg-yellow-950/20">
+            <AlertCircle className="h-4 w-4 text-yellow-600" />
+            <AlertDescription className="text-sm text-yellow-800 dark:text-yellow-200">
+              <div className="flex flex-col gap-2">
+                <p className="font-medium">Email verification required</p>
+                <p className="text-xs">
+                  You must verify your email to receive reminder notifications.
+                  Check your inbox at <strong>{user.notification_email}</strong> for the verification link.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleResendVerification}
+                    disabled={isSendingVerification || !canResendVerification}
+                    className="h-8"
+                  >
+                    {isSendingVerification ? (
+                      <>
+                        <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+                        Sending...
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="mr-2 h-3 w-3" />
+                        Resend Verification Email
+                      </>
+                    )}
+                  </Button>
+                  {!canResendVerification && resendCooldown > 0 && (
+                    <span className="text-xs text-muted-foreground flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      Wait {resendCooldown}s
+                    </span>
+                  )}
+                </div>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* Enable/Disable Toggle */}
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1 flex-1">
@@ -141,15 +234,32 @@ export const NotificationPreferences = ({
             id="enable-email"
             checked={enabled}
             onCheckedChange={setEnabled}
-            disabled={isSaving}
+            disabled={isSaving || !user?.email_verified}
           />
         </div>
 
         <Separator />
 
-        {/* Email Input */}
+        {/* Email Input with Verification Status */}
         <div className="space-y-2">
-          <Label htmlFor="notification-email">Email Address</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="notification-email">Email Address</Label>
+            {user?.notification_email && (
+              <Badge variant={user?.email_verified ? "default" : "secondary"} className="text-xs">
+                {user?.email_verified ? (
+                  <>
+                    <CheckCircle2 className="mr-1 h-3 w-3" />
+                    Verified
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="mr-1 h-3 w-3" />
+                    Unverified
+                  </>
+                )}
+              </Badge>
+            )}
+          </div>
           <Input
             id="notification-email"
             type="email"
@@ -162,40 +272,44 @@ export const NotificationPreferences = ({
             disabled={isSaving}
           />
           <p className="text-xs text-muted-foreground">
-            We'll send reminder notifications to this email address
+            {user?.email_verified
+              ? "Your verified email for reminder notifications"
+              : "We'll send reminder notifications to this email address after verification"}
           </p>
         </div>
 
-        {/* Test Email Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSendTest}
-            disabled={
-              isSendingTest ||
-              isSaving ||
-              !email.trim() ||
-              !isValidEmail(email.trim())
-            }
-          >
-            {isSendingTest ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              <>
-                <Send className="mr-2 h-4 w-4" />
-                Send Test Email
-              </>
-            )}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Send a test reminder to verify your email
-          </p>
-        </div>
+        {/* Test Email Button - Only show if verified */}
+        {user?.email_verified && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleSendTest}
+              disabled={
+                isSendingTest ||
+                isSaving ||
+                !email.trim() ||
+                !isValidEmail(email.trim())
+              }
+            >
+              {isSendingTest ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending...
+                </>
+              ) : (
+                <>
+                  <Send className="mr-2 h-4 w-4" />
+                  Send Test Email
+                </>
+              )}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Send a test reminder to verify your email
+            </p>
+          </div>
+        )}
 
         {/* Error Message */}
         {error && (
@@ -205,10 +319,10 @@ export const NotificationPreferences = ({
         )}
 
         {/* Success Indicator */}
-        {user?.notification_email && !hasChanges && !error && (
+        {user?.notification_email && user?.email_verified && !hasChanges && !error && (
           <div className="flex items-center gap-2 text-sm text-green-600">
             <CheckCircle2 className="h-4 w-4" />
-            <span>Email notifications are configured</span>
+            <span>Email notifications are configured and verified</span>
           </div>
         )}
 
@@ -217,7 +331,9 @@ export const NotificationPreferences = ({
         {/* Save Button */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            Changes will be saved to your account
+            {hasChanges && !user?.email_verified
+              ? "A verification email will be sent after saving"
+              : "Changes will be saved to your account"}
           </p>
           <Button
             onClick={handleSave}

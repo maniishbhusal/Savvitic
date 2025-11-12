@@ -616,4 +616,31 @@ export const sendTestEmail = async (email: string): Promise<void> => {
   });
 };
 
+// =====================
+// Email Verification API
+// =====================
+
+export interface SendVerificationEmailResponse {
+  message: string;
+  email: string;
+  expires_in_hours: number;
+}
+
+/**
+ * Send or resend email verification email
+ */
+export const sendVerificationEmail = async (): Promise<SendVerificationEmailResponse> => {
+  const response = await api.post('/auth/send-verification-email/');
+  return response.data;
+};
+
+/**
+ * Verify email using token (handled via backend redirect)
+ * This is typically called by clicking the link in the email
+ */
+export const verifyEmail = async (token: string): Promise<void> => {
+  const response = await api.get(`/auth/verify-email/${token}/`);
+  return response.data;
+};
+
 export default api;

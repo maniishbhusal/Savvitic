@@ -96,6 +96,14 @@ def send_reminder_email(self, reminder_id):
             )
             return
 
+        # Check if email is verified
+        if not reminder.user.email_verified:
+            logger.warning(
+                f"Email not verified for user {reminder.user.id}, skipping reminder email",
+                extra={"reminder_id": reminder_id, "user_id": reminder.user.id, "email": reminder.user.notification_email},
+            )
+            return
+
         # Prepare email context
         context = {
             "username": reminder.user.username,
