@@ -3,7 +3,6 @@ import ReactMarkdown from 'react-markdown';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -235,12 +234,12 @@ export const PostDetail = ({
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-xl mb-2">{post.title}</DialogTitle>
-              <DialogDescription className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap text-sm text-muted-foreground">
                 <Badge variant="outline">r/{post.subreddit}</Badge>
-                <span className="text-muted-foreground">by u/{post.author}</span>
+                <span>by u/{post.author}</span>
                 <span>•</span>
                 <span>Posted {formattedCreatedDate}</span>
-              </DialogDescription>
+              </div>
             </div>
             <Badge variant="secondary">{post.post_type}</Badge>
           </div>
