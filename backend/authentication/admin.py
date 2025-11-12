@@ -11,14 +11,16 @@ class UserAdmin(BaseUserAdmin):
     """Admin configuration for custom User model"""
     
     list_display = [
-        'username', 
-        'email', 
-        'reddit_id', 
+        'username',
+        'email',
+        'reddit_id',
+        'notification_email',
+        'email_notifications_enabled',
         'has_reddit_auth',
         'is_staff',
         'created_at'
     ]
-    list_filter = ['is_staff', 'is_superuser', 'is_active', 'created_at']
+    list_filter = ['is_staff', 'is_superuser', 'is_active', 'email_notifications_enabled', 'created_at']
     search_fields = ['username', 'email', 'reddit_id']
     ordering = ['-created_at']
     
@@ -29,6 +31,12 @@ class UserAdmin(BaseUserAdmin):
                 'reddit_access_token',
                 'reddit_refresh_token',
                 'reddit_token_expires_at',
+            )
+        }),
+        ('Email Notifications', {
+            'fields': (
+                'notification_email',
+                'email_notifications_enabled',
             )
         }),
         ('Timestamps', {

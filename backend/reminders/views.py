@@ -399,3 +399,89 @@ class UnreadCountView(APIView):
                 {"error": "Failed to get unread count", "code": "SERVER_ERROR"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
+class SendTestEmailView(APIView):
+    """
+    POST /api/reminders/send-test-email/ - Send test reminder email
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Send a test reminder email to verify email configuration"""
+        from django.core.mail import send_mail
+        from django.template.loader import render_to_string
+        from django.conf import settings
+
+        try:
+            # Get email from request body
+            email = request.data.get("email")
+
+            if not email:
+                return Response(
+                    {"error": "Email address is required", "code": "MISSING_EMAIL"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Validate email format
+            from django.core.validators import validate_email
+            from django.core.exceptions import ValidationError
+
+            try:
+                validate_email(email)
+            except ValidationError:
+                return Response(
+                    {"error": "Invalid email address", "code": "INVALID_EMAIL"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Prepare email context with sample data
+            context = {
+                "username": request.user.username,
+                "post_title": "Your Saved Reddit Post",
+                "post_subreddit": "example",
+                "post_url": "https://reddit.com/r/example",
+                "custom_message": "This is a test reminder to verify your email notifications are working correctly.",
+                "dashboard_link": f"{settings.FRONTEND_URL}/dashboard",
+                "settings_link": f"{settings.FRONTEND_URL}/settings",
+            }
+
+            # Render email templates
+            subject = "[Savvitic] Test Reminder"
+            html_message = render_to_string("reminders/email/reminder.html", context)
+            plain_message = render_to_string("reminders/email/reminder.txt", context)
+
+            # Send test email
+            send_mail(
+                subject=subject,
+                message=plain_message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[email],
+                html_message=html_message,
+                fail_silently=False,
+            )
+
+            logger.info(
+                f"Test email sent to {email} for user {request.user.id}",
+                extra={"user_id": request.user.id, "email": email},
+            )
+
+            return Response(
+                {
+                    "success": True,
+                    "message": f"Test email sent to {email}",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except Exception as e:
+            logger.error(
+                f"Error sending test email: {str(e)}",
+                exc_info=True,
+                extra={"user_id": request.user.id, "email": email if 'email' in locals() else None},
+            )
+            return Response(
+                {"error": "Failed to send test email", "code": "EMAIL_SEND_FAILED"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { updateNotificationEmail } from '@/lib/api';
+import { updateNotificationEmail, sendTestEmail } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
@@ -108,15 +108,17 @@ export const NotificationPreferences = ({
     setIsSendingTest(true);
 
     try {
-      // TODO: Implement test email endpoint
-      // For now, just show a success message
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await sendTestEmail(email.trim());
 
       toast.success('Test email sent!', {
         description: `Check your inbox at ${email.trim()}`,
       });
     } catch (err) {
-      toast.error('Failed to send test email. Please try again.');
+      if (err instanceof Error) {
+        toast.error('Failed to send test email. Please try again.');
+      } else {
+        toast.error('Failed to send test email. Please try again.');
+      }
     } finally {
       setIsSendingTest(false);
     }

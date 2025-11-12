@@ -18,6 +18,8 @@ class UserSerializer(serializers.ModelSerializer):
             'username',
             'email',
             'reddit_id',
+            'notification_email',
+            'email_notifications_enabled',
             'has_reddit_auth',
             'is_reddit_token_expired',
             'needs_reddit_token_refresh',
