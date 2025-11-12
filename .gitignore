@@ -35,3 +35,7 @@ backend/celerybeat-schedule.dir
 # Temporary files
 *.tmp
 temp/
+
+# Development documentation (internal planning)
+docs/
+.claude/
