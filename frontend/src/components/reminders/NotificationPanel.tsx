@@ -61,7 +61,7 @@ export const NotificationPanel = ({ onClose }: NotificationPanelProps) => {
   };
 
   const handleViewAllReminders = () => {
-    navigate('/dashboard/reminders');
+    navigate('/reminders');
     onClose?.();
   };
 
