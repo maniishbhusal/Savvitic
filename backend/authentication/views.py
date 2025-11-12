@@ -448,18 +448,15 @@ class VerifyEmailView(APIView):
                     f"Expired verification token used for user {user.id}",
                     extra={'user_id': user.id}
                 )
-                return Response(
-                    {
-                        'error': 'Verification link has expired. Please request a new one.',
-                        'code': 'TOKEN_EXPIRED',
-                        'expired': True
-                    },
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+                # Redirect to frontend error page
+                frontend_url = settings.FRONTEND_URL.rstrip('/')
+                return redirect(f"{frontend_url}/verify-email-error?reason=expired")
 
-            # Mark email as verified
+            # Mark email as verified and clear token
             user.email_verified = True
-            user.clear_verification_token()
+            user.email_verification_token = None
+            user.email_verification_sent_at = None
+            user.save(update_fields=['email_verified', 'email_verification_token', 'email_verification_sent_at'])
 
             logger.info(
                 f"Email verified successfully for user {user.id}",
