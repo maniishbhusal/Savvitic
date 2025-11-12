@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import AuthCallback from "./pages/AuthCallback";
+import EmailVerificationHandler from "./pages/EmailVerificationHandler";
 import EmailVerificationSuccess from "./pages/EmailVerificationSuccess";
 import EmailVerificationError from "./pages/EmailVerificationError";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -36,6 +37,7 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             {/* Email Verification Routes (Public) */}
+            <Route path="/verify-email/:token" element={<EmailVerificationHandler />} />
             <Route path="/verify-email-success" element={<EmailVerificationSuccess />} />
             <Route path="/verify-email-error" element={<EmailVerificationError />} />
             {/* Protected Routes */}
