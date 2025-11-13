@@ -74,3 +74,41 @@ class UsageStatsSerializer(serializers.Serializer):
     def get_can_create_reminder(self, obj):
         """Check if user can create more reminders."""
         return obj.can_create_reminder()
+
+
+# DodoPayments Checkout Serializers
+class CreateCheckoutRequestSerializer(serializers.Serializer):
+    """Request serializer for creating a DodoPayments checkout session."""
+
+    success_url = serializers.URLField(
+        required=False,
+        allow_blank=True,
+        help_text="URL to redirect after successful payment (optional)"
+    )
+    cancel_url = serializers.URLField(
+        required=False,
+        allow_blank=True,
+        help_text="URL to redirect if payment is canceled (optional)"
+    )
+
+
+class CreateCheckoutResponseSerializer(serializers.Serializer):
+    """Response serializer for checkout session creation."""
+
+    checkout_url = serializers.URLField(
+        help_text="DodoPayments checkout URL for user to complete payment"
+    )
+    message = serializers.CharField(
+        help_text="Success message"
+    )
+
+
+class BillingPortalResponseSerializer(serializers.Serializer):
+    """Response serializer for billing portal URL."""
+
+    portal_url = serializers.URLField(
+        help_text="DodoPayments billing portal URL for managing subscription"
+    )
+    message = serializers.CharField(
+        help_text="Success message"
+    )

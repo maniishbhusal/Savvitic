@@ -182,41 +182,57 @@ class TestLimitEnforcement:
 
 
 @pytest.mark.django_db
-class TestPlaceholderEndpoints:
-    """Test cases for Phase 6 placeholder endpoints."""
+class TestDodoPaymentsEndpoints:
+    """Test cases for DodoPayments integration endpoints (Phase 6 - implemented)."""
 
-    def test_create_checkout_returns_not_implemented(self, api_client, user):
-        """Test that create-checkout endpoint returns 501."""
+    def test_create_checkout_requires_config(self, api_client, user):
+        """Test that create-checkout endpoint properly handles missing config."""
+        from unittest.mock import patch
+
         api_client.force_authenticate(user=user)
 
         url = reverse('subscriptions:create-checkout')
-        response = api_client.post(url)
 
-        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
-        assert 'Phase 6' in response.json()['message']
+        # Mock configuration error
+        with patch('subscriptions.dodo_client.get_dodo_client') as mock_client:
+            mock_client.side_effect = ValueError("DODO_API_KEY is not configured")
+            response = api_client.post(url)
 
-    def test_cancel_subscription_returns_not_implemented(self, api_client, user):
-        """Test that cancel endpoint returns 501."""
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert response.json()['code'] == 'CONFIGURATION_ERROR'
+
+    def test_cancel_subscription_requires_premium(self, api_client, user):
+        """Test that cancel endpoint requires Premium tier."""
         api_client.force_authenticate(user=user)
 
         url = reverse('subscriptions:cancel')
         response = api_client.post(url)
 
-        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+        # FREE user cannot cancel (no Premium subscription)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()['code'] == 'NOT_PREMIUM'
 
-    def test_billing_portal_returns_not_implemented(self, api_client, user):
-        """Test that billing-portal endpoint returns 501."""
+    def test_billing_portal_requires_customer_id(self, api_client, user):
+        """Test that billing-portal endpoint requires customer ID."""
         api_client.force_authenticate(user=user)
 
         url = reverse('subscriptions:billing-portal')
         response = api_client.get(url)
 
-        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+        # User has no dodo_customer_id yet
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()['code'] == 'NO_CUSTOMER_ID'
 
     def test_webhook_endpoint_no_auth_required(self, api_client):
         """Test that webhook endpoint doesn't require authentication."""
-        url = reverse('subscriptions:webhook')
-        response = api_client.post(url)
+        from unittest.mock import patch
 
-        # Should return 501 (not implemented) not 401 (unauthorized)
-        assert response.status_code == status.HTTP_501_NOT_IMPLEMENTED
+        url = reverse('subscriptions:webhook')
+
+        # Mock signature verification to fail
+        with patch('subscriptions.utils.verify_dodo_webhook', return_value=False):
+            response = api_client.post(url, data={'type': 'test'}, format='json')
+
+        # Should return 400 (bad request) not 401 (unauthorized)
+        # This confirms no auth is required (verified by signature instead)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST

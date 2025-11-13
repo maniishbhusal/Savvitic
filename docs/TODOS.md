@@ -733,97 +733,204 @@
   - Function: `parse_webhook_event(request)` - Parse webhook event data
   - Follows Standard Webhooks specification
 
-#### 6.1.3 Create Products/Plans in DodoPayments Dashboard
-- [ ] Log in to DodoPayments dashboard
+#### 6.1.3 Create Products/Plans in DodoPayments Dashboard (Manual Setup)
+- [ ] Log in to DodoPayments dashboard (test_mode)
 - [ ] Create product: "Savvitic Premium"
-- [ ] Create plan: "Monthly - $9.99/month" (or your pricing)
-- [ ] Note down: `product_id` and `plan_id`
-- [ ] Add to settings: `DODO_PREMIUM_PLAN_ID`
+- [ ] Create monthly plan with pricing (e.g., $9.99/month)
+- [ ] Note down: `plan_id` from dashboard
+- [ ] Add to `.env`: `DODO_PREMIUM_PLAN_ID=plan_xxxxx`
 
-#### 6.1.4 Implement Checkout Flow
-- [ ] Update `subscriptions/views.py`:
-  - `POST /api/subscriptions/create-checkout/`:
-    - Create/get Dodo customer
-    - Create checkout session
-    - Return checkout URL
-    - User redirects to DodoPayments hosted page
-  - `POST /api/subscriptions/webhook/`:
-    - Verify webhook signature
-    - Handle events:
-      - `subscription.created` - Update UserSubscription (status=ACTIVE, tier=PREMIUM)
-      - `subscription.updated` - Update subscription details
-      - `subscription.canceled` - Set tier back to FREE
-      - `payment.succeeded` - Log payment
-      - `payment.failed` - Notify user
-    - Return 200 OK
-  - `POST /api/subscriptions/cancel/`:
-    - Call `cancel_subscription()`
-    - Update UserSubscription
-  - `GET /api/subscriptions/billing-portal/`:
-    - Return portal URL for managing subscription
+#### 6.1.4 Implement API Views (Core Implementation)
+- [x] Update `subscriptions/serializers.py`:
+  - Add `CreateCheckoutRequestSerializer` (success_url, cancel_url)
+  - Add `CreateCheckoutResponseSerializer` (checkout_url, message)
+  - Add `BillingPortalResponseSerializer` (portal_url, message)
+- [x] Update `subscriptions/views.py` - Replace placeholder views (lines 128-242):
+  - `CreateCheckoutSessionView`:
+    - Validate user not already Premium
+    - Create/get Dodo customer if needed
+    - Create checkout session with plan_id
+    - Return checkout URL for redirect
+    - Error handling for all edge cases
+  - `WebhookView`:
+    - CSRF exempt decorator
+    - Verify webhook signature (reject if invalid)
+    - Check idempotency (duplicate webhook IDs)
+    - Create `WebhookEvent` record
+    - Queue async processing via Celery task
+    - Return 200 OK immediately
+    - Comprehensive error handling
+  - `CancelSubscriptionView`:
+    - Validate user has active Premium subscription
+    - Call `cancel_subscription()` via DodoPayments client
+    - Set `cancel_at_period_end=True` and `status=CANCELLED`
+    - Return success with period end date
+  - `BillingPortalView`:
+    - Validate user has `dodo_customer_id`
+    - Generate billing portal URL with return URL
+    - Return portal URL for frontend redirect
 
-#### 6.1.5 Webhook Signature Verification
-- [ ] Add to `subscriptions/utils.py`:
-  - Function: `verify_dodo_webhook(request)` - Verify signature using webhook secret
-  - Raise exception if invalid
+#### 6.1.5 Add WebhookEvent Model (Idempotency)
+- [x] Update `subscriptions/models.py`:
+  - Add `WebhookEvent` model:
+    - Fields: `webhook_id` (unique), `event_type`, `payload` (JSON), `processed`, `processed_at`, `created_at`
+    - Indexes: `webhook_id`, `event_type`, `[processed, created_at]`
+    - Purpose: Track processed webhooks to prevent duplicate processing
+- [x] Create migration: `python manage.py makemigrations subscriptions`
+- [x] Apply migration: `python manage.py migrate subscriptions`
 
-#### 6.1.6 Tests
-- [ ] Create `subscriptions/test_dodo_integration.py`:
-  - Mock DodoPayments API calls
-  - Test checkout session creation
-  - Test webhook handling (subscription.created)
-  - Test webhook handling (subscription.canceled)
-  - Test signature verification
-  - Test upgrade flow (FREE → PREMIUM)
-  - Test downgrade flow (PREMIUM → FREE)
-- [ ] Run tests: `python -m pytest subscriptions/`
+#### 6.1.6 Create Celery Webhook Processor (Async Processing)
+- [x] Create `subscriptions/tasks.py`:
+  - Task: `process_webhook_event(webhook_id, event_type, event_data)`
+    - Decorator: `@shared_task(bind=True, max_retries=3)`
+    - Check if already processed (idempotency)
+    - Route to appropriate event handler
+    - Mark webhook as processed when done
+    - Exponential backoff retry on failure
+  - Handler: `handle_subscription_created(data)`
+    - Find user by `dodo_customer_id`
+    - Call `subscription.upgrade_to_premium()`
+    - Set subscription ID and billing period
+    - Log success
+  - Handler: `handle_subscription_updated(data)`
+    - Update billing period dates
+    - Update `cancel_at_period_end` flag
+  - Handler: `handle_subscription_canceled(data)`
+    - Call `subscription.downgrade_to_free()`
+    - Log downgrade
+  - Handler: `handle_subscription_renewed(data)`
+    - Update billing period for new cycle
+    - Set status to ACTIVE
+  - Handler: `handle_payment_succeeded(data)`
+    - Log successful payment (optional: store payment records)
+  - Handler: `handle_payment_failed(data)`
+    - Set subscription status to PAST_DUE
+    - Log warning (optional: send notification email)
+  - Utility: `parse_datetime(dt_string)` - Parse ISO 8601 dates
 
-**Target:** 10+ new tests (Total: 85+ tests)
+#### 6.1.7 Configure Webhook Endpoint (DodoPayments Dashboard)
+- [ ] Log in to DodoPayments dashboard
+- [ ] Navigate to Webhooks section
+- [ ] Add webhook endpoint URL (development: use ngrok/localtunnel)
+  - Dev: `https://your-ngrok-url.ngrok.io/api/subscriptions/webhook/`
+  - Prod: `https://yourdomain.com/api/subscriptions/webhook/`
+- [ ] Select events to receive:
+  - `subscription.created`
+  - `subscription.updated`
+  - `subscription.canceled`
+  - `subscription.renewed`
+  - `payment.succeeded`
+  - `payment.failed`
+- [ ] Copy webhook secret and add to `.env`: `DODO_WEBHOOK_SECRET=whsec_xxxxx`
+
+#### 6.1.8 Write Comprehensive Tests
+- [x] Create `subscriptions/tests/test_dodo_integration.py`:
+  - Class: `TestCheckoutSession`
+    - Test successful checkout session creation
+    - Test checkout when user already Premium
+    - Test checkout with API error
+    - Mock DodoPayments API responses
+  - Class: `TestWebhookHandler`
+    - Test `subscription.created` webhook processing
+    - Test `subscription.canceled` webhook processing
+    - Test webhook with invalid signature (reject)
+    - Test webhook idempotency (duplicate webhooks ignored)
+    - Test webhook event storage
+  - Class: `TestCancelSubscription`
+    - Test successful subscription cancellation
+    - Test cancel when user not Premium
+    - Test cancel when no subscription ID
+  - Class: `TestBillingPortal`
+    - Test successful portal URL generation
+    - Test portal when no customer ID
+  - Mock all external DodoPayments API calls
+  - Use `@patch` decorators for client methods
+- [x] Run tests: `python -m pytest subscriptions/tests/test_dodo_integration.py -v`
+- [x] Ensure all existing 41 subscription tests still pass
+- [x] **Result:** 21 new tests added, 62 total subscription tests passing (295+ total)
 
 ### 6.2 Frontend: Pricing & Checkout
 
-#### 6.2.1 API Integration
-- [ ] Add to `lib/api.ts`:
-  - `createCheckoutSession()` - Get checkout URL
-  - `cancelSubscription()` - Cancel subscription
-  - `getBillingPortalUrl()` - Get portal URL
+#### 6.2.1 API Integration & Hooks
+- [ ] Update `frontend/src/hooks/useSubscription.ts`:
+  - Hook: `useCreateCheckout()`
+    - `mutationFn`: Call `POST /api/subscriptions/create-checkout/`
+    - `onSuccess`: Redirect to `data.checkout_url` (DodoPayments hosted page)
+    - `onError`: Show error toast
+    - Return mutation object for loading states
+  - Hook: `useCancelSubscription()`
+    - `mutationFn`: Call `POST /api/subscriptions/cancel/`
+    - `onSuccess`: Invalidate subscription queries, show success toast
+    - `onError`: Show error toast
+  - Hook: `useBillingPortal()`
+    - `mutationFn`: Call `GET /api/subscriptions/billing-portal/`
+    - `onSuccess`: Open `data.portal_url` in new tab
+    - `onError`: Show error toast
 
-#### 6.2.2 Update Pricing Page
-- [ ] Update `pages/Index.tsx` (existing Pricing section):
-  - Ensure pricing matches DodoPayments plan
-  - Update feature list (100 posts vs unlimited, 1 reminder vs unlimited)
-  - Add "Get Started" button for Premium
-  - On click: Call `createCheckoutSession()`, redirect to Dodo checkout
+#### 6.2.2 Update Pricing Section (Landing Page)
+- [ ] Edit `frontend/src/pages/Index.tsx`:
+  - Find existing Pricing section (should already exist)
+  - Update FREE tier features: "100 posts, 1 reminder"
+  - Update PREMIUM tier features: "Unlimited posts, Unlimited reminders"
+  - Add "Upgrade to Premium" button for PREMIUM plan
+  - On click: Call `useCreateCheckout()` hook
+  - Show loading state while creating checkout session
+  - Handle errors gracefully
 
-#### 6.2.3 Create Checkout Flow
-- [ ] Create `components/subscriptions/CheckoutButton.tsx`:
-  - Button: "Upgrade to Premium"
-  - On click: Trigger checkout
-  - Loading state during API call
-  - Redirect to DodoPayments hosted page
+#### 6.2.3 Create Settings Page (New)
+- [ ] Create `frontend/src/pages/Settings.tsx`:
+  - Layout: Tabs navigation (Account, Subscription, Notifications)
+  - **Account Tab:**
+    - Display Reddit username
+    - Display notification email (if set)
+    - Link to email verification page
+  - **Subscription Tab:**
+    - Fetch subscription data with `useSubscription()` hook
+    - Show current plan (FREE or PREMIUM badge)
+    - If FREE tier:
+      - Display usage stats (posts: X/100, reminders: X/1)
+      - Show "Upgrade to Premium" button
+      - On click: Call `useCreateCheckout()`
+    - If PREMIUM tier:
+      - Display: "Active subscription"
+      - Show billing period: "Next billing: Dec 13, 2025"
+      - Show cancel date if `cancel_at_period_end` is true
+      - "Manage Billing" button → Call `useBillingPortal()`
+      - "Cancel Subscription" button with confirmation dialog
+      - On confirm: Call `useCancelSubscription()`
+  - **Notifications Tab:**
+    - Reuse existing `NotificationPreferences` component
+    - Email notification toggle
+    - Test email button
+  - Use shadcn/ui Tabs component
+  - Responsive design (mobile-friendly)
 
-#### 6.2.4 Create Subscription Settings
-- [ ] Create `pages/Settings.tsx`:
-  - Tab: Account, Subscription, Notifications
-  - Subscription tab:
-    - Show current plan (FREE or PREMIUM)
-    - If FREE: Show "Upgrade" button
-    - If PREMIUM:
-      - Show subscription details (next billing date, amount)
-      - "Manage Billing" button → Redirect to Dodo portal
-      - "Cancel Subscription" button (with confirmation)
+#### 6.2.4 Create Checkout Success Page (New)
+- [ ] Create `frontend/src/pages/CheckoutSuccess.tsx`:
+  - Header: "Welcome to Premium! 🎉"
+  - Message: "Your subscription is now active"
+  - Features list: Unlimited posts, unlimited reminders
+  - Show confetti animation (use `react-confetti` or CSS animation)
+  - Button: "Go to Dashboard"
+  - Auto-redirect to `/dashboard` after 3 seconds
+  - Invalidate and refetch subscription data on mount
+  - Use `useEffect` with cleanup for auto-redirect
 
-#### 6.2.5 Update Navigation
-- [ ] Add "Settings" link to sidebar/header
+#### 6.2.5 Update App Routes
+- [ ] Edit `frontend/src/App.tsx`:
+  - Add route: `<Route path="/settings" element={<Settings />} />`
+  - Add route: `<Route path="/checkout/success" element={<CheckoutSuccess />} />`
+  - Ensure both routes are protected (require authentication)
+  - Import new components at top of file
 
-#### 6.2.6 Handle Post-Checkout Redirect
-- [ ] Create `pages/CheckoutSuccess.tsx`:
-  - Success message: "Welcome to Premium!"
-  - Confetti animation (optional)
-  - Link to dashboard
-- [ ] Update router: `/checkout/success` route
+#### 6.2.6 Update Navigation
+- [ ] Edit `frontend/src/components/layout/Header.tsx` (or Sidebar):
+  - Add "Settings" navigation link
+  - Icon: Settings icon from lucide-react
+  - Place near Profile or Logout button
+  - Active state styling for current route
 
-**Checkpoint:** ✅ Users can upgrade to Premium, webhooks activate subscription
+**Checkpoint:** ✅ Users can upgrade to Premium, webhooks activate subscription, manage billing
 
 ---
 
