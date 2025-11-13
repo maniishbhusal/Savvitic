@@ -191,7 +191,7 @@ class CreateCheckoutSessionView(APIView):
             # Create checkout session
             checkout_url = dodo_client.create_checkout_session(
                 user=request.user,
-                plan_id=settings.DODO_PREMIUM_PLAN_ID,
+                product_id=settings.DODO_PREMIUM_PLAN_ID,
                 success_url=serializer.validated_data.get('success_url'),
                 cancel_url=serializer.validated_data.get('cancel_url'),
             )

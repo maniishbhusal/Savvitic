@@ -23,7 +23,7 @@ def process_webhook_event(self, webhook_id, event_type, event_data):
     Args:
         self: Celery task instance (for retry functionality)
         webhook_id: Unique webhook identifier for idempotency tracking
-        event_type: Event type (e.g., 'subscription.created')
+        event_type: Event type (e.g., 'subscription.active')
         event_data: Event payload data from DodoPayments
 
     Flow:
@@ -52,17 +52,26 @@ def process_webhook_event(self, webhook_id, event_type, event_data):
             return
 
         # Route to appropriate event handler
-        if event_type == 'subscription.created':
-            handle_subscription_created(event_data)
+        if event_type == 'subscription.active':
+            handle_subscription_active(event_data)
 
-        elif event_type == 'subscription.updated':
-            handle_subscription_updated(event_data)
+        elif event_type == 'subscription.plan_changed':
+            handle_subscription_plan_changed(event_data)
 
         elif event_type == 'subscription.canceled':
             handle_subscription_canceled(event_data)
 
         elif event_type == 'subscription.renewed':
             handle_subscription_renewed(event_data)
+
+        elif event_type == 'subscription.on_hold':
+            handle_subscription_on_hold(event_data)
+
+        elif event_type == 'subscription.failed':
+            handle_subscription_failed(event_data)
+
+        elif event_type == 'subscription.expired':
+            handle_subscription_expired(event_data)
 
         elif event_type == 'payment.succeeded':
             handle_payment_succeeded(event_data)
@@ -96,9 +105,9 @@ def process_webhook_event(self, webhook_id, event_type, event_data):
         raise self.retry(exc=e, countdown=60 * (2 ** self.request.retries))
 
 
-def handle_subscription_created(data):
+def handle_subscription_active(data):
     """
-    Handle subscription.created event.
+    Handle subscription.active event.
 
     Triggered when user completes payment and subscription is activated.
     Upgrades user from FREE to PREMIUM tier.
@@ -152,18 +161,18 @@ def handle_subscription_created(data):
 
     except Exception as e:
         logger.error(
-            f"Error handling subscription.created: {str(e)}",
+            f"Error handling subscription.active: {str(e)}",
             exc_info=True
         )
         raise
 
 
-def handle_subscription_updated(data):
+def handle_subscription_plan_changed(data):
     """
-    Handle subscription.updated event.
+    Handle subscription.plan_changed event.
 
-    Triggered when subscription details change (plan, billing period, etc.).
-    Updates subscription metadata without changing tier.
+    Triggered when subscription plan changes (upgrade/downgrade).
+    Updates subscription metadata and may change tier.
 
     Args:
         data: Event payload containing updated subscription details
@@ -204,7 +213,7 @@ def handle_subscription_updated(data):
 
     except Exception as e:
         logger.error(
-            f"Error handling subscription.updated: {str(e)}",
+            f"Error handling subscription.plan_changed: {str(e)}",
             exc_info=True
         )
         raise
@@ -306,6 +315,139 @@ def handle_subscription_renewed(data):
     except Exception as e:
         logger.error(
             f"Error handling subscription.renewed: {str(e)}",
+            exc_info=True
+        )
+        raise
+
+
+def handle_subscription_on_hold(data):
+    """
+    Handle subscription.on_hold event.
+
+    Triggered when subscription is put on hold (e.g., payment issue but not yet failed).
+    Maintains PREMIUM tier but marks status as ON_HOLD for monitoring.
+
+    Args:
+        data: Event payload containing subscription details
+    """
+    try:
+        from .models import UserSubscription
+
+        subscription_id = data.get('id')
+
+        if not subscription_id:
+            logger.error("Missing subscription_id in event data")
+            return
+
+        try:
+            subscription = UserSubscription.objects.get(dodo_subscription_id=subscription_id)
+            subscription.subscription_status = 'PAST_DUE'  # Using PAST_DUE as closest match
+            subscription.save(update_fields=['subscription_status', 'updated_at'])
+
+            logger.warning(
+                f"Subscription {subscription_id} put on hold for user {subscription.user_id}",
+                extra={'user_id': subscription.user_id, 'subscription_id': subscription_id}
+            )
+
+        except UserSubscription.DoesNotExist:
+            logger.error(
+                f"Subscription not found: {subscription_id}",
+                extra={'subscription_id': subscription_id}
+            )
+
+    except Exception as e:
+        logger.error(
+            f"Error handling subscription.on_hold: {str(e)}",
+            exc_info=True
+        )
+        raise
+
+
+def handle_subscription_failed(data):
+    """
+    Handle subscription.failed event.
+
+    Triggered when subscription payment has permanently failed.
+    Downgrades user from PREMIUM to FREE tier.
+
+    Args:
+        data: Event payload containing subscription details
+    """
+    try:
+        from .models import UserSubscription
+
+        subscription_id = data.get('id')
+
+        if not subscription_id:
+            logger.error("Missing subscription_id in event data")
+            return
+
+        try:
+            subscription = UserSubscription.objects.get(dodo_subscription_id=subscription_id)
+
+            # Downgrade to Free tier
+            subscription.downgrade_to_free()
+
+            logger.warning(
+                f"Subscription {subscription_id} failed - downgraded user {subscription.user_id} to Free",
+                extra={'user_id': subscription.user_id, 'subscription_id': subscription_id}
+            )
+
+        except UserSubscription.DoesNotExist:
+            logger.error(
+                f"Subscription not found: {subscription_id}",
+                extra={'subscription_id': subscription_id}
+            )
+
+    except Exception as e:
+        logger.error(
+            f"Error handling subscription.failed: {str(e)}",
+            exc_info=True
+        )
+        raise
+
+
+def handle_subscription_expired(data):
+    """
+    Handle subscription.expired event.
+
+    Triggered when subscription has expired (end of billing period without renewal).
+    Downgrades user from PREMIUM to FREE tier.
+
+    Args:
+        data: Event payload containing subscription details
+    """
+    try:
+        from .models import UserSubscription
+
+        subscription_id = data.get('id')
+
+        if not subscription_id:
+            logger.error("Missing subscription_id in event data")
+            return
+
+        try:
+            subscription = UserSubscription.objects.get(dodo_subscription_id=subscription_id)
+
+            # Downgrade to Free tier
+            subscription.downgrade_to_free()
+            subscription.subscription_status = 'EXPIRED'
+            subscription.save(update_fields=['subscription_status'])
+
+            logger.info(
+                f"Subscription {subscription_id} expired - downgraded user {subscription.user_id} to Free",
+                extra={'user_id': subscription.user_id, 'subscription_id': subscription_id}
+            )
+
+        except UserSubscription.DoesNotExist:
+            logger.error(
+                f"Subscription not found: {subscription_id}",
+                extra={'subscription_id': subscription_id}
+            )
+
+    except Exception as e:
+        logger.error(
+            f"Error handling subscription.expired: {str(e)}",
             exc_info=True
         )
         raise

@@ -240,7 +240,7 @@ class WebhookEvent(models.Model):
     )
     event_type = models.CharField(
         max_length=100,
-        help_text="Event type (e.g., subscription.created, payment.succeeded)"
+        help_text="Event type (e.g., subscription.active, payment.succeeded)"
     )
     payload = models.JSONField(
         help_text="Complete event data payload from DodoPayments"

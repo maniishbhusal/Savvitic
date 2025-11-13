@@ -15,7 +15,7 @@ from django.utils import timezone
 from subscriptions.models import UserSubscription, WebhookEvent
 from subscriptions.tasks import (
     process_webhook_event,
-    handle_subscription_created,
+    handle_subscription_active,
     handle_subscription_canceled,
     parse_datetime,
 )
@@ -123,14 +123,14 @@ class TestCheckoutSession:
 class TestWebhookHandler:
     """Tests for DodoPayments webhook handling."""
 
-    def test_webhook_subscription_created(self, api_client, user):
-        """Test handling subscription.created webhook."""
+    def test_webhook_subscription_active(self, api_client, user):
+        """Test handling subscription.active webhook."""
         # Set up user with customer ID
         user.subscription.dodo_customer_id = 'cus_test123'
         user.subscription.save()
 
         webhook_payload = {
-            'type': 'subscription.created',
+            'type': 'subscription.active',
             'data': {
                 'id': 'sub_test123',
                 'customer_id': 'cus_test123',
@@ -146,7 +146,7 @@ class TestWebhookHandler:
             with patch('subscriptions.utils.parse_webhook_event') as mock_parse:
                 mock_parse.return_value = {
                     'id': 'evt_test123',
-                    'type': 'subscription.created',
+                    'type': 'subscription.active',
                     'data': webhook_payload['data'],
                     'timestamp': '1699564800'
                 }
@@ -166,11 +166,11 @@ class TestWebhookHandler:
         # Check webhook event was created
         webhook_event = WebhookEvent.objects.filter(webhook_id='evt_test123').first()
         assert webhook_event is not None
-        assert webhook_event.event_type == 'subscription.created'
+        assert webhook_event.event_type == 'subscription.active'
         assert webhook_event.processed is False  # Will be processed by Celery task
 
         # Process webhook synchronously for testing
-        process_webhook_event('evt_test123', 'subscription.created', webhook_payload['data'])
+        process_webhook_event('evt_test123', 'subscription.active', webhook_payload['data'])
 
         # Verify user was upgraded to Premium
         user.subscription.refresh_from_db()
@@ -227,7 +227,7 @@ class TestWebhookHandler:
         with patch('subscriptions.utils.verify_dodo_webhook', return_value=False):
             response = api_client.post(
                 reverse('subscriptions:webhook'),
-                data={'type': 'subscription.created'},
+                data={'type': 'subscription.active'},
                 format='json',
                 HTTP_WEBHOOK_ID='evt_invalid',
             )
@@ -245,7 +245,7 @@ class TestWebhookHandler:
         # Create existing webhook event (already processed)
         WebhookEvent.objects.create(
             webhook_id=webhook_id,
-            event_type='subscription.created',
+            event_type='subscription.active',
             payload={'id': 'sub_test'},
             processed=True
         )
@@ -254,14 +254,14 @@ class TestWebhookHandler:
             with patch('subscriptions.utils.parse_webhook_event') as mock_parse:
                 mock_parse.return_value = {
                     'id': webhook_id,
-                    'type': 'subscription.created',
+                    'type': 'subscription.active',
                     'data': {},
                     'timestamp': '1699564800'
                 }
 
                 response = api_client.post(
                     reverse('subscriptions:webhook'),
-                    data={'type': 'subscription.created', 'data': {}},
+                    data={'type': 'subscription.active', 'data': {}},
                     format='json',
                     HTTP_WEBHOOK_ID=webhook_id,
                 )
@@ -425,8 +425,8 @@ class TestBillingPortal:
 class TestWebhookTasks:
     """Tests for webhook processing Celery tasks."""
 
-    def test_handle_subscription_created(self, user):
-        """Test subscription.created handler upgrades user."""
+    def test_handle_subscription_active(self, user):
+        """Test subscription.active handler upgrades user."""
         user.subscription.dodo_customer_id = 'cus_test123'
         user.subscription.save()
 
@@ -437,7 +437,7 @@ class TestWebhookTasks:
             'current_period_end': '2025-12-13T00:00:00Z',
         }
 
-        handle_subscription_created(event_data)
+        handle_subscription_active(event_data)
 
         user.subscription.refresh_from_db()
         assert user.subscription.tier == 'PREMIUM'

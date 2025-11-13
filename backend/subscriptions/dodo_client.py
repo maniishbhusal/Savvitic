@@ -90,7 +90,7 @@ class DodoPaymentsClient:
     def create_checkout_session(
         self,
         user,
-        plan_id: Optional[str] = None,
+        product_id: Optional[str] = None,
         success_url: Optional[str] = None,
         cancel_url: Optional[str] = None
     ) -> str:
@@ -99,7 +99,7 @@ class DodoPaymentsClient:
 
         Args:
             user: Django User instance
-            plan_id: DodoPayments plan ID (defaults to DODO_PREMIUM_PLAN_ID from settings)
+            product_id: DodoPayments product ID (defaults to DODO_PREMIUM_PLAN_ID from settings)
             success_url: URL to redirect after successful payment
             cancel_url: URL to redirect if payment is canceled
 
@@ -107,14 +107,14 @@ class DodoPaymentsClient:
             str: Checkout URL for the user to complete payment
 
         Raises:
-            ValueError: If plan_id is not provided and not configured
+            ValueError: If product_id is not provided and not configured
             Exception: If checkout session creation fails
         """
         try:
-            # Use provided plan_id or fall back to settings
-            plan_id = plan_id or settings.DODO_PREMIUM_PLAN_ID
-            if not plan_id:
-                raise ValueError("DODO_PREMIUM_PLAN_ID is not configured and no plan_id provided")
+            # Use provided product_id or fall back to settings
+            product_id = product_id or settings.DODO_PREMIUM_PLAN_ID
+            if not product_id:
+                raise ValueError("DODO_PREMIUM_PLAN_ID is not configured and no product_id provided")
 
             # Ensure user has a Dodo customer ID
             if not user.subscription.dodo_customer_id:
@@ -132,7 +132,7 @@ class DodoPaymentsClient:
             session = self.client.checkout_sessions.create(
                 product_cart=[
                     {
-                        "product_id": plan_id,
+                        "product_id": product_id,
                         "quantity": 1,
                     }
                 ],
@@ -146,7 +146,7 @@ class DodoPaymentsClient:
                 extra={
                     'user_id': user.id,
                     'session_id': session.id,
-                    'plan_id': plan_id
+                    'product_id': product_id
                 }
             )
 
@@ -156,7 +156,7 @@ class DodoPaymentsClient:
             logger.error(
                 f"Failed to create checkout session: {str(e)}",
                 exc_info=True,
-                extra={'user_id': user.id, 'plan_id': plan_id}
+                extra={'user_id': user.id, 'product_id': product_id}
             )
             raise
 
