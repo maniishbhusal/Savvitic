@@ -14,6 +14,7 @@ import Dashboard from "./pages/Dashboard";
 import Reminders from "./pages/Reminders";
 import Settings from "./pages/Settings";
 import PostDetailPage from "./pages/PostDetailPage";
+import CheckoutSuccess from "./pages/CheckoutSuccess";
 import { AuthProvider } from "./contexts/AuthContext";
 
 const queryClient = new QueryClient({
@@ -46,6 +47,7 @@ const App = () => (
               <Route path="/dashboard/posts/:id" element={<PostDetailPage />} />
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/checkout/success" element={<CheckoutSuccess />} />
             </Route>
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
