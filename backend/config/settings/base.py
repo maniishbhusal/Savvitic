@@ -288,3 +288,11 @@ LOGGING = {
         'level': 'INFO',
     },
 }
+
+# ==============================================
+# DodoPayments Configuration
+# ==============================================
+DODO_API_KEY = os.getenv('DODO_API_KEY')
+DODO_WEBHOOK_SECRET = os.getenv('DODO_WEBHOOK_SECRET')
+DODO_ENVIRONMENT = os.getenv('DODO_ENVIRONMENT', 'test_mode')
+DODO_PREMIUM_PLAN_ID = os.getenv('DODO_PREMIUM_PLAN_ID', '')

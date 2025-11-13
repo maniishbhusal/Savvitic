@@ -711,19 +711,27 @@
 ### 6.1 Backend: DodoPayments Integration
 
 #### 6.1.1 Install DodoPayments SDK
-- [ ] Add to `requirements.txt`: `dodopayments-python`
-- [ ] Install: `pip install dodopayments-python`
-- [ ] Add env vars to `.env`:
+- [x] Add to `requirements.txt`: `dodopayments>=1.0.0`
+- [x] Install: `pip install dodopayments`
+- [x] Add env vars to `.env`:
   - `DODO_API_KEY=your_api_key`
   - `DODO_WEBHOOK_SECRET=your_webhook_secret`
+  - `DODO_ENVIRONMENT=test_mode`
+- [x] Update `.env.example` with DodoPayments configuration
+- [x] Add DodoPayments settings to `config/settings/base.py`
 
 #### 6.1.2 Create DodoPayments Client
-- [ ] Create `subscriptions/dodo_client.py`:
-  - Initialize client: `DodoPayments(api_key=settings.DODO_API_KEY)`
-  - Method: `create_checkout_session(user, plan_id)` - Create payment link
+- [x] Create `subscriptions/dodo_client.py`:
+  - Initialize client: `DodoPayments(bearer_token=settings.DODO_API_KEY, environment=settings.DODO_ENVIRONMENT)`
+  - Method: `create_checkout_session(user, plan_id, success_url, cancel_url)` - Create payment link
   - Method: `create_customer(user)` - Create Dodo customer
   - Method: `cancel_subscription(subscription_id)` - Cancel subscription
   - Method: `get_billing_portal_url(customer_id)` - Get portal link
+  - Singleton pattern: `get_dodo_client()` function
+- [x] Create `subscriptions/utils.py`:
+  - Function: `verify_dodo_webhook(request)` - Verify HMAC SHA256 signature
+  - Function: `parse_webhook_event(request)` - Parse webhook event data
+  - Follows Standard Webhooks specification
 
 #### 6.1.3 Create Products/Plans in DodoPayments Dashboard
 - [ ] Log in to DodoPayments dashboard
