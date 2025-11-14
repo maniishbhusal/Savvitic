@@ -51,7 +51,7 @@ class DodoPaymentsClient:
         Create a customer in DodoPayments.
 
         Args:
-            user: Django User instance with email and reddit_username
+            user: Django User instance with email and username
 
         Returns:
             Dict containing customer data with 'id' field
@@ -61,22 +61,22 @@ class DodoPaymentsClient:
         """
         try:
             # Use notification_email if available, otherwise use a placeholder
-            email = user.notification_email or f"{user.reddit_username}@reddit-user.savvitic.com"
+            email = user.notification_email or f"{user.username}@reddit-user.savvitic.com"
 
             customer = self.client.customers.create(
                 email=email,
-                name=user.reddit_username,
+                name=user.username,
             )
 
             logger.info(
                 f"Created DodoPayments customer for user {user.id}",
-                extra={'user_id': user.id, 'customer_id': customer.id}
+                extra={'user_id': user.id, 'customer_id': customer.customer_id}
             )
 
             return {
-                'id': customer.id,
+                'id': customer.customer_id,
                 'email': email,
-                'name': user.reddit_username,
+                'name': user.username,
             }
 
         except Exception as e:
@@ -145,12 +145,12 @@ class DodoPaymentsClient:
                 f"Created checkout session for user {user.id}",
                 extra={
                     'user_id': user.id,
-                    'session_id': session.id,
+                    'session_id': session.session_id,
                     'product_id': product_id
                 }
             )
 
-            return session.url
+            return session.checkout_url
 
         except Exception as e:
             logger.error(
@@ -205,11 +205,9 @@ class DodoPaymentsClient:
             Exception: If portal URL retrieval fails
         """
         try:
-            # Note: This endpoint may vary depending on DodoPayments API
-            # Check their documentation for the correct endpoint
-            portal = self.client.billing_portal.create(
-                customer_id=customer_id,
-                return_url=f"{settings.FRONTEND_URL}/settings"
+            # Create customer portal session
+            portal = self.client.customers.customer_portal.create(
+                customer_id=customer_id
             )
 
             logger.info(
@@ -217,7 +215,7 @@ class DodoPaymentsClient:
                 extra={'customer_id': customer_id}
             )
 
-            return portal.url
+            return portal.link
 
         except Exception as e:
             logger.error(
