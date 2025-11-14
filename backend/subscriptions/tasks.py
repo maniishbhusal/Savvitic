@@ -107,7 +107,7 @@ def process_webhook_event(self, webhook_id, event_type, event_data):
 
 def handle_subscription_active(data):
     """
-    Handle subscription.active event.
+    Handle subscription.active and subscription.created events.
 
     Triggered when user completes payment and subscription is activated.
     Upgrades user from FREE to PREMIUM tier.
@@ -118,11 +118,21 @@ def handle_subscription_active(data):
     try:
         from .models import UserSubscription
 
-        customer_id = data.get('customer_id')
-        subscription_id = data.get('id')
+        # Extract customer_id from nested customer object
+        customer_data = data.get('customer', {})
+        customer_id = customer_data.get('customer_id')
+
+        # DodoPayments uses 'subscription_id' field, not 'id'
+        subscription_id = data.get('subscription_id')
+
+        # Check subscription status
+        status = data.get('status', '').lower()
 
         if not customer_id or not subscription_id:
-            logger.error("Missing customer_id or subscription_id in event data")
+            logger.error(
+                "Missing customer_id or subscription_id in event data",
+                extra={'data_keys': list(data.keys())}
+            )
             return
 
         # Find user by Dodo customer ID
@@ -135,14 +145,25 @@ def handle_subscription_active(data):
             )
             return
 
+        # Only activate if subscription status is active or pending
+        # (pending is normal for subscriptions awaiting first payment)
+        if status not in ['active', 'pending']:
+            logger.warning(
+                f"Subscription {subscription_id} has status '{status}', not activating",
+                extra={'subscription_id': subscription_id, 'status': status}
+            )
+            return
+
         # Upgrade to Premium
         subscription.dodo_subscription_id = subscription_id
         subscription.upgrade_to_premium()
 
-        # Set billing period
-        subscription.current_period_start = parse_datetime(data.get('current_period_start'))
-        subscription.current_period_end = parse_datetime(data.get('current_period_end'))
-        subscription.cancel_at_period_end = False
+        # Map DodoPayments billing date fields to our fields
+        # previous_billing_date = start of current period
+        # next_billing_date = end of current period
+        subscription.current_period_start = parse_datetime(data.get('previous_billing_date'))
+        subscription.current_period_end = parse_datetime(data.get('next_billing_date'))
+        subscription.cancel_at_period_end = data.get('cancel_at_next_billing_date', False)
         subscription.save(update_fields=[
             'dodo_subscription_id',
             'current_period_start',
@@ -155,7 +176,8 @@ def handle_subscription_active(data):
             extra={
                 'user_id': subscription.user_id,
                 'subscription_id': subscription_id,
-                'customer_id': customer_id
+                'customer_id': customer_id,
+                'status': status
             }
         )
 
@@ -180,7 +202,8 @@ def handle_subscription_plan_changed(data):
     try:
         from .models import UserSubscription
 
-        subscription_id = data.get('id')
+        # DodoPayments uses 'subscription_id' field, not 'id'
+        subscription_id = data.get('subscription_id')
 
         if not subscription_id:
             logger.error("Missing subscription_id in event data")
@@ -196,9 +219,10 @@ def handle_subscription_plan_changed(data):
             return
 
         # Update billing period and cancellation status
-        subscription.current_period_start = parse_datetime(data.get('current_period_start'))
-        subscription.current_period_end = parse_datetime(data.get('current_period_end'))
-        subscription.cancel_at_period_end = data.get('cancel_at_period_end', False)
+        # Map DodoPayments billing date fields
+        subscription.current_period_start = parse_datetime(data.get('previous_billing_date'))
+        subscription.current_period_end = parse_datetime(data.get('next_billing_date'))
+        subscription.cancel_at_period_end = data.get('cancel_at_next_billing_date', False)
         subscription.save(update_fields=[
             'current_period_start',
             'current_period_end',
@@ -232,7 +256,8 @@ def handle_subscription_canceled(data):
     try:
         from .models import UserSubscription
 
-        subscription_id = data.get('id')
+        # DodoPayments uses 'subscription_id' field, not 'id'
+        subscription_id = data.get('subscription_id')
 
         if not subscription_id:
             logger.error("Missing subscription_id in event data")
@@ -279,7 +304,8 @@ def handle_subscription_renewed(data):
     try:
         from .models import UserSubscription
 
-        subscription_id = data.get('id')
+        # DodoPayments uses 'subscription_id' field, not 'id'
+        subscription_id = data.get('subscription_id')
 
         if not subscription_id:
             logger.error("Missing subscription_id in event data")
@@ -295,8 +321,9 @@ def handle_subscription_renewed(data):
             return
 
         # Update billing period for new cycle
-        subscription.current_period_start = parse_datetime(data.get('current_period_start'))
-        subscription.current_period_end = parse_datetime(data.get('current_period_end'))
+        # Map DodoPayments billing date fields
+        subscription.current_period_start = parse_datetime(data.get('previous_billing_date'))
+        subscription.current_period_end = parse_datetime(data.get('next_billing_date'))
         subscription.subscription_status = 'ACTIVE'
         subscription.cancel_at_period_end = False
         subscription.save(update_fields=[

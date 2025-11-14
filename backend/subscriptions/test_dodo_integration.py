@@ -130,14 +130,18 @@ class TestWebhookHandler:
         user.subscription.save()
 
         webhook_payload = {
-            'type': 'subscription.active',
+            'type': 'subscription.active',  # DodoPayments sends subscription.active
             'data': {
-                'id': 'sub_test123',
-                'customer_id': 'cus_test123',
+                'subscription_id': 'sub_test123',  # DodoPayments uses subscription_id
+                'customer': {  # Customer is a nested object
+                    'customer_id': 'cus_test123',
+                    'email': 'test@example.com',
+                    'name': 'Test User'
+                },
                 'status': 'active',
-                'current_period_start': '2025-11-13T00:00:00Z',
-                'current_period_end': '2025-12-13T00:00:00Z',
-                'cancel_at_period_end': False,
+                'previous_billing_date': '2025-11-13T00:00:00Z',  # DodoPayments field names
+                'next_billing_date': '2025-12-13T00:00:00Z',
+                'cancel_at_next_billing_date': False,
             }
         }
 
@@ -146,7 +150,7 @@ class TestWebhookHandler:
             with patch('subscriptions.utils.parse_webhook_event') as mock_parse:
                 mock_parse.return_value = {
                     'id': 'evt_test123',
-                    'type': 'subscription.active',
+                    'type': 'subscription.active',  # Match actual DodoPayments event type
                     'data': webhook_payload['data'],
                     'timestamp': '1699564800'
                 }
@@ -189,7 +193,7 @@ class TestWebhookHandler:
         webhook_payload = {
             'type': 'subscription.canceled',
             'data': {
-                'id': 'sub_test123',
+                'subscription_id': 'sub_test123',  # DodoPayments uses subscription_id
                 'status': 'canceled',
             }
         }
@@ -431,10 +435,15 @@ class TestWebhookTasks:
         user.subscription.save()
 
         event_data = {
-            'id': 'sub_test123',
-            'customer_id': 'cus_test123',
-            'current_period_start': '2025-11-13T00:00:00Z',
-            'current_period_end': '2025-12-13T00:00:00Z',
+            'subscription_id': 'sub_test123',  # DodoPayments uses subscription_id
+            'customer': {  # Customer is a nested object
+                'customer_id': 'cus_test123',
+                'email': 'test@example.com',
+                'name': 'Test User'
+            },
+            'status': 'active',
+            'previous_billing_date': '2025-11-13T00:00:00Z',  # DodoPayments field names
+            'next_billing_date': '2025-12-13T00:00:00Z',
         }
 
         handle_subscription_active(event_data)
@@ -452,7 +461,7 @@ class TestWebhookTasks:
         user.subscription.save()
 
         event_data = {
-            'id': 'sub_test123',
+            'subscription_id': 'sub_test123',  # DodoPayments uses subscription_id
         }
 
         handle_subscription_canceled(event_data)
