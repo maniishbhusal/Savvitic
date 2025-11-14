@@ -116,19 +116,22 @@ class DodoPaymentsClient:
             if not product_id:
                 raise ValueError("DODO_PREMIUM_PLAN_ID is not configured and no product_id provided")
 
-            # Ensure user has a Dodo customer ID
-            if not user.subscription.dodo_customer_id:
-                customer = self.create_customer(user)
-                user.subscription.dodo_customer_id = customer['id']
-                user.subscription.save(update_fields=['dodo_customer_id'])
+            # NOTE: Customer creation is not needed before checkout
+            # DodoPayments will automatically create a customer during checkout
+            # based on the email provided by the user
+            # The customer_id will be linked via the subscription.active webhook
 
-            # Set default URLs if not provided
+            # Set default URL if not provided
+            # DodoPayments uses a single return_url for both success and cancel
+            # We'll use the success_url as the return_url
             if not success_url:
                 success_url = f"{settings.FRONTEND_URL}/checkout/success"
-            if not cancel_url:
-                cancel_url = f"{settings.FRONTEND_URL}/dashboard"
+
+            return_url = success_url
 
             # Create checkout session
+            # Note: DodoPayments uses return_url (not success_url/cancel_url)
+            # DodoPayments will create/link customer automatically during checkout
             session = self.client.checkout_sessions.create(
                 product_cart=[
                     {
@@ -136,9 +139,7 @@ class DodoPaymentsClient:
                         "quantity": 1,
                     }
                 ],
-                customer_id=user.subscription.dodo_customer_id,
-                success_url=success_url,
-                cancel_url=cancel_url,
+                return_url=return_url,
             )
 
             logger.info(
@@ -164,6 +165,8 @@ class DodoPaymentsClient:
         """
         Cancel a subscription in DodoPayments.
 
+        Sets the subscription to cancel at the end of the current billing period.
+
         Args:
             subscription_id: DodoPayments subscription ID
 
@@ -174,10 +177,15 @@ class DodoPaymentsClient:
             Exception: If subscription cancellation fails
         """
         try:
-            self.client.subscriptions.cancel(subscription_id)
+            # Use subscriptions.update() with cancel_at_period_end flag
+            # The cancel() method doesn't exist in the DodoPayments Python SDK
+            self.client.subscriptions.update(
+                subscription_id=subscription_id,
+                cancel_at_period_end=True
+            )
 
             logger.info(
-                f"Canceled DodoPayments subscription",
+                f"Canceled DodoPayments subscription (set to cancel at period end)",
                 extra={'subscription_id': subscription_id}
             )
 
@@ -206,9 +214,8 @@ class DodoPaymentsClient:
         """
         try:
             # Create customer portal session
-            portal = self.client.customers.customer_portal.create(
-                customer_id=customer_id
-            )
+            # Use positional argument as per official DodoPayments documentation
+            portal = self.client.customers.customer_portal.create(customer_id)
 
             logger.info(
                 f"Generated billing portal URL",
