@@ -2,6 +2,7 @@
 
 import logging
 from django.conf import settings
+from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.views import APIView
@@ -314,9 +315,13 @@ class WebhookView(APIView):
                 processed=False
             )
 
-            # Queue webhook processing via Celery task
+            # Queue webhook processing via Celery task AFTER database commit
+            # This prevents race condition where Celery worker tries to fetch
+            # the webhook event before it's committed to the database
             from .tasks import process_webhook_event
-            process_webhook_event.delay(webhook_id, event_type, event_data)
+            transaction.on_commit(
+                lambda: process_webhook_event.delay(webhook_id, event_type, event_data)
+            )
 
             logger.info(
                 f"Webhook {webhook_id} received and queued for processing",
