@@ -116,22 +116,33 @@ class DodoPaymentsClient:
             if not product_id:
                 raise ValueError("DODO_PREMIUM_PLAN_ID is not configured and no product_id provided")
 
-            # NOTE: Customer creation is not needed before checkout
-            # DodoPayments will automatically create a customer during checkout
-            # based on the email provided by the user
-            # The customer_id will be linked via the subscription.active webhook
+            # IMPORTANT: Create or get customer BEFORE checkout
+            # This ensures we can link the payment to the correct Savvitic user
+            # The customer_id is stored in user.subscription.dodo_customer_id
+            subscription = user.subscription
+
+            if not subscription.dodo_customer_id:
+                # Create new customer in DodoPayments
+                customer_data = self.create_customer(user)
+                subscription.dodo_customer_id = customer_data['id']
+                subscription.save(update_fields=['dodo_customer_id'])
+
+                logger.info(
+                    f"Created DodoPayments customer {customer_data['id']} for user {user.id}",
+                    extra={'user_id': user.id, 'customer_id': customer_data['id']}
+                )
+
+            customer_id = subscription.dodo_customer_id
 
             # Set default URL if not provided
             # DodoPayments uses a single return_url for both success and cancel
-            # We'll use the success_url as the return_url
             if not success_url:
                 success_url = f"{settings.FRONTEND_URL}/checkout/success"
 
             return_url = success_url
 
-            # Create checkout session
-            # Note: DodoPayments uses return_url (not success_url/cancel_url)
-            # DodoPayments will create/link customer automatically during checkout
+            # Create checkout session with pre-created customer
+            # This links the checkout to our specific Savvitic user
             session = self.client.checkout_sessions.create(
                 product_cart=[
                     {
@@ -139,6 +150,7 @@ class DodoPaymentsClient:
                         "quantity": 1,
                     }
                 ],
+                customer={"customer_id": customer_id},
                 return_url=return_url,
             )
 
