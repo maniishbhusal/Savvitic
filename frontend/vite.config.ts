@@ -7,9 +7,6 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
-    allowedHosts: [
-      "16f0a15c9e4e.ngrok-free.app"
-    ]
   },
   plugins: [react()].filter(Boolean),
   resolve: {

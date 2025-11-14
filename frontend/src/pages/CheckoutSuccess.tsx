@@ -24,18 +24,18 @@ export default function CheckoutSuccess() {
 
     // Countdown timer
     const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          navigate('/dashboard');
-          return 0;
-        }
-        return prev - 1;
-      });
+      setCountdown((prev) => prev - 1);
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [navigate, queryClient]);
+  }, [queryClient]);
+
+  // Separate effect to handle navigation when countdown reaches 0
+  useEffect(() => {
+    if (countdown === 0) {
+      navigate('/dashboard');
+    }
+  }, [countdown, navigate]);
 
   const handleGoToDashboard = () => {
     navigate('/dashboard');
