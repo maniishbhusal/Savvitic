@@ -41,8 +41,13 @@ const Navbar = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center hover:opacity-80 transition-opacity">
-            <span className="text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+          <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+            <img
+              src="/savvitic-logo.svg"
+              alt="Savvitic Logo"
+              className="h-8 w-auto md:h-9"
+            />
+            <span className="text-xl md:text-2xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
               Savvitic
             </span>
           </Link>
@@ -81,7 +86,7 @@ const Navbar = () => {
               variant="ghost"
               size="sm"
               onClick={() =>
-                window.open("https://github.com/yourusername/savvitic", "_blank")
+                window.open("https://github.com/maniishbhusal/Savvitic", "_blank")
               }
             >
               <Github className="w-4 h-4 mr-2" />
@@ -229,7 +234,7 @@ const Navbar = () => {
 
             {/* Bottom Actions */}
             <div className="flex flex-col gap-2 pt-4 border-t border-border">
-              <Button variant="outline" size="sm" className="w-full" onClick={() => window.open("https://github.com/yourusername/savvitic", "_blank")}>
+              <Button variant="outline" size="sm" className="w-full" onClick={() => window.open("https://github.com/maniishbhusal/Savvitic", "_blank")}>
                 <Github className="w-4 h-4 mr-2" />
                 GitHub
               </Button>

@@ -80,8 +80,12 @@ const Hero = () => {
               <Card className="border-2 hover:border-primary/50 transition-all hover-lift">
                 <CardContent className="pt-6">
                   <div className="text-center space-y-2">
-                    <div className="text-4xl font-bold text-primary">
-                      ∞
+                    <div className="flex justify-center">
+                      <img
+                        src="/savvitic-logo.svg"
+                        alt="Savvitic"
+                        className="h-10 w-auto"
+                      />
                     </div>
                     <p className="text-sm font-medium">Powered by You</p>
                     <p className="text-xs text-muted-foreground">
@@ -123,7 +127,7 @@ const Hero = () => {
                 <span>View Reminders</span>
               </button>
               <button
-                onClick={() => window.open('https://github.com/yourusername/savvitic', '_blank')}
+                onClick={() => window.open('https://github.com/maniishbhusal/Savvitic', '_blank')}
                 className="flex items-center gap-2 hover:text-primary transition-colors"
               >
                 <Github className="w-4 h-4" />
@@ -152,12 +156,12 @@ const Hero = () => {
             {/* Badge */}
             <Badge variant="secondary" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium">
               <Github className="w-4 h-4" />
-              100% Open Source • 1.2k GitHub Stars
+              100% Open Source • MIT Licensed
             </Badge>
             {/* Headlines */}
             <div className="space-y-4">
               <h1 className="text-5xl lg:text-7xl font-bold text-primary leading-tight">
-                Tame Your Reddit Saved Posts
+                Organize Your Reddit Saved Posts
               </h1>
               <h2 className="text-2xl lg:text-3xl text-muted-foreground font-medium">
                 The search engine for your Reddit saved posts
@@ -182,7 +186,7 @@ const Hero = () => {
                 size="lg"
                 variant="outline"
                 className="text-lg px-8 py-6 border-2 hover-lift"
-                onClick={() => window.open('https://github.com/yourusername/savvitic', '_blank')}
+                onClick={() => window.open('https://github.com/maniishbhusal/Savvitic', '_blank')}
               >
                 <Github className="w-5 h-5 mr-2" />
                 View on GitHub

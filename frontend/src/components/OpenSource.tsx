@@ -10,14 +10,14 @@ const OpenSource = () => {
       title: "Audit the Code",
       description: "Every line is public on our GitHub. See exactly how your data is handled.",
       cta: "View Repository",
-      link: "#",
+      link: "https://github.com/maniishbhusal/Savvitic",
     },
     {
       icon: Server,
       title: "Self-Host Free",
       description: "Run your own instance with full control. No vendor lock-in.",
       cta: "Read Docs",
-      link: "#",
+      link: "https://github.com/maniishbhusal/Savvitic#readme",
     },
     {
       icon: Shield,
@@ -30,8 +30,8 @@ const OpenSource = () => {
       icon: Users,
       title: "Community Driven",
       description: "Suggest features and contribute to the project. Built by users, for users.",
-      cta: "Join Discord",
-      link: "#",
+      cta: "Discuss on GitHub",
+      link: "https://github.com/maniishbhusal/Savvitic/issues",
     },
   ];
 
@@ -82,11 +82,11 @@ const OpenSource = () => {
           <Card className="border-2 border-border bg-gradient-to-r from-primary/5 to-accent/5">
             <CardContent className="p-6">
               <div className="flex flex-wrap items-center justify-center gap-8 text-sm">
-                <div className="flex items-center gap-2">
+                {/* <div className="flex items-center gap-2">
                   <Star className="w-5 h-5 text-alert fill-alert" />
                   <span className="font-semibold text-primary">1.2k</span>
                   <span className="text-muted-foreground">GitHub Stars</span>
-                </div>
+                </div> */}
                 <span className="text-border">|</span>
                 <div className="flex items-center gap-2">
                   <Users className="w-5 h-5 text-success" />

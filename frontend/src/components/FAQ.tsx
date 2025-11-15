@@ -13,7 +13,7 @@ const FAQ = () => {
     },
     {
       question: "How does the free plan work?",
-      answer: "The free plan is completely free forever and includes all core features you need to manage up to 1,000 saved posts. There's no credit card required, no trial period, and no catch. We believe everyone should have access to their Reddit saves. Upgrade to Pro only if you need unlimited saves and advanced features.",
+      answer: "The free plan is completely free forever and includes all core features you need to manage up to 100 saved posts. There's no credit card required, no trial period, and no catch. We believe everyone should have access to their Reddit saves. Upgrade to Pro only if you need unlimited saves and advanced features.",
     },
     {
       question: "Can I export my data?",
@@ -21,7 +21,7 @@ const FAQ = () => {
     },
     {
       question: "What happens if I cancel Pro?",
-      answer: "If you cancel Pro, you'll still have access to all Pro features until the end of your billing period. After that, your account will automatically downgrade to the Free plan. You won't lose any data—you just won't be able to add more than 1,000 saves or use Pro-only features.",
+      answer: "If you cancel Pro, you'll still have access to all Pro features until the end of your billing period. After that, your account will automatically downgrade to the Free plan. You won't lose any data—you just won't be able to add more than 100 saves or use Pro-only features.",
     },
     {
       question: "How do reminders work?",

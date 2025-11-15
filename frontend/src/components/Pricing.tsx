@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 const Pricing = () => {
   const features = {
     free: [
-      "Up to 1,000 saved posts",
+      "Up to 100 saved posts",
       "Power search & filters",
       "Add personal notes",
       "Subreddit organization",
