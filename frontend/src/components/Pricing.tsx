@@ -1,9 +1,18 @@
-import { Check, Zap } from "lucide-react";
+import { Check, Zap, Crown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/contexts/AuthContext";
+import { useSubscription } from "@/hooks/useSubscription";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { setPostLoginAction } from "@/utils/postLoginActions";
 
 const Pricing = () => {
+  const { user, login, isLoading: authLoading } = useAuth();
+  const { data: subscription, isLoading: subscriptionLoading } = useSubscription();
+  const navigate = useNavigate();
+
   const features = {
     free: [
       "Up to 100 saved posts",
@@ -30,6 +39,49 @@ const Pricing = () => {
     "Your data, your control",
   ];
 
+  const handleTryPro = () => {
+    if (!user) {
+      // Non-logged-in user: Store intention to upgrade and redirect to OAuth
+      setPostLoginAction('upgrade', { tier: 'PREMIUM' });
+      login();
+    } else if (subscription?.tier === 'PREMIUM') {
+      // Already Premium: Show friendly message
+      toast.info("You're already on the Premium plan! 🎉", {
+        description: "Manage your subscription in Settings",
+        action: {
+          label: 'Go to Settings',
+          onClick: () => navigate('/settings'),
+        },
+      });
+    } else {
+      // FREE user: Navigate to settings with upgrade parameter
+      navigate('/settings?upgrade=true');
+    }
+  };
+
+  const handleStartFree = () => {
+    if (!user) {
+      // Non-logged-in user: Just login (FREE is default tier)
+      login();
+    } else if (subscription?.tier === 'PREMIUM') {
+      // Premium user clicking FREE: Show message
+      toast.info("You're currently on the Premium plan", {
+        description: "You can manage your subscription in Settings",
+        action: {
+          label: 'Settings',
+          onClick: () => navigate('/settings'),
+        },
+      });
+    } else {
+      // Already FREE: Navigate to dashboard
+      navigate('/dashboard');
+    }
+  };
+
+  const isLoading = authLoading || subscriptionLoading;
+  const isPremium = subscription?.tier === 'PREMIUM';
+  const isFree = subscription?.tier === 'FREE';
+
   return (
     <section className="py-20 lg:py-32 bg-secondary/30">
       <div className="container mx-auto px-4">
@@ -46,7 +98,13 @@ const Pricing = () => {
         {/* Pricing Cards */}
         <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto mb-12">
           {/* Free Plan */}
-          <Card className="border-2 border-border hover-lift">
+          <Card className="border-2 border-border hover-lift relative">
+            {isFree && (
+              <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-primary to-accent text-white px-4 py-1">
+                <Crown className="w-3 h-3 mr-1" />
+                Current Plan
+              </Badge>
+            )}
             <CardHeader className="text-center pb-8 space-y-4">
               <CardTitle className="text-2xl font-bold text-primary">Free</CardTitle>
               <div>
@@ -67,17 +125,39 @@ const Pricing = () => {
                   </div>
                 ))}
               </div>
-              <Button className="w-full" size="lg" variant="outline">
-                Start Free
+              <Button
+                className="w-full"
+                size="lg"
+                variant="outline"
+                onClick={handleStartFree}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    Loading...
+                  </>
+                ) : isFree ? (
+                  'Current Plan'
+                ) : (
+                  'Start Free'
+                )}
               </Button>
             </CardContent>
           </Card>
 
           {/* Pro Plan */}
           <Card className="border-2 border-accent shadow-glow relative hover-lift">
-            <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-accent to-reddit text-white px-4 py-1">
-              Popular
-            </Badge>
+            {isPremium ? (
+              <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-accent to-reddit text-white px-4 py-1">
+                <Crown className="w-3 h-3 mr-1" />
+                Current Plan
+              </Badge>
+            ) : (
+              <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-accent to-reddit text-white px-4 py-1">
+                Popular
+              </Badge>
+            )}
             <CardHeader className="text-center pb-8 space-y-4 bg-gradient-to-br from-accent/5 to-reddit/5 rounded-t-xl">
               <CardTitle className="text-2xl font-bold text-primary">Pro</CardTitle>
               <div>
@@ -100,9 +180,28 @@ const Pricing = () => {
                   </div>
                 ))}
               </div>
-              <Button className="w-full bg-gradient-to-r from-accent to-reddit hover:opacity-90 text-white" size="lg">
-                <Zap className="w-5 h-5 mr-2" />
-                Try Pro
+              <Button
+                className="w-full bg-gradient-to-r from-accent to-reddit hover:opacity-90 text-white"
+                size="lg"
+                onClick={handleTryPro}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    Loading...
+                  </>
+                ) : isPremium ? (
+                  <>
+                    <Crown className="w-5 h-5 mr-2" />
+                    Current Plan
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-5 h-5 mr-2" />
+                    Try Pro
+                  </>
+                )}
               </Button>
             </CardContent>
           </Card>

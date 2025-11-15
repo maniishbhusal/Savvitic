@@ -11,6 +11,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
 
 // Types
 export interface Subscription {
@@ -79,14 +80,17 @@ interface CancelSubscriptionResponse {
  * }
  */
 export const useSubscription = () => {
+  const { isAuthenticated } = useAuth();
+
   return useQuery<Subscription>({
     queryKey: ['subscription'],
     queryFn: async () => {
       const response = await api.get('/subscriptions/me/');
       return response.data;
     },
+    enabled: isAuthenticated, // Only fetch if user is authenticated
     staleTime: 5 * 60 * 1000, // 5 minutes
-    retry: 2,
+    retry: false, // Don't retry on 401 errors
   });
 };
 
@@ -100,14 +104,17 @@ export const useSubscription = () => {
  * console.log(`Posts: ${usage.posts_count}/${usage.posts_limit}`);
  */
 export const useUsage = () => {
+  const { isAuthenticated } = useAuth();
+
   return useQuery<UsageStats>({
     queryKey: ['usage'],
     queryFn: async () => {
       const response = await api.get('/subscriptions/usage/');
       return response.data;
     },
+    enabled: isAuthenticated, // Only fetch if user is authenticated
     staleTime: 30 * 1000, // 30 seconds (more frequent updates for usage)
-    retry: 2,
+    retry: false, // Don't retry on 401 errors
   });
 };
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
+import { getPostLoginAction, clearPostLoginAction } from '@/utils/postLoginActions';
 
 const AuthCallback = () => {
   const [searchParams] = useSearchParams();
@@ -25,6 +26,20 @@ const AuthCallback = () => {
         // Parse expiration time from URL param (timestamp in seconds)
         const expiresAt = expiresAtParam ? parseInt(expiresAtParam, 10) : undefined;
         await setTokens(accessToken, refreshToken, expiresAt);
+
+        // Check for post-login action (e.g., upgrade to Premium)
+        const postLoginAction = getPostLoginAction();
+        if (postLoginAction) {
+          clearPostLoginAction();
+
+          // Redirect based on stored action
+          if (postLoginAction.action === 'upgrade') {
+            navigate('/settings?upgrade=true');
+            return;
+          }
+        }
+
+        // Default redirect to dashboard
         navigate('/dashboard');
       } else {
         navigate('/?error=missing_tokens');
