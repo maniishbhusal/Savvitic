@@ -189,15 +189,15 @@ class DodoPaymentsClient:
             Exception: If subscription cancellation fails
         """
         try:
-            # Use subscriptions.update() with cancel_at_period_end flag
-            # The cancel() method doesn't exist in the DodoPayments Python SDK
+            # Use subscriptions.update() with cancel_at_next_billing_date flag
+            # DodoPayments uses 'cancel_at_next_billing_date' not 'cancel_at_period_end'
             self.client.subscriptions.update(
-                subscription_id=subscription_id,
-                cancel_at_period_end=True
+                subscription_id,
+                cancel_at_next_billing_date=True
             )
 
             logger.info(
-                f"Canceled DodoPayments subscription (set to cancel at period end)",
+                f"Canceled DodoPayments subscription (set to cancel at next billing date)",
                 extra={'subscription_id': subscription_id}
             )
 
