@@ -213,9 +213,26 @@ export const WelcomeModal = ({
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    {importMutation.error instanceof Error
-                      ? importMutation.error.message
-                      : 'Failed to start import. Please try again.'}
+                    {(() => {
+                      const error = importMutation.error as any;
+                      if (error?.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+                        return (
+                          <>
+                            {error.response.data.error}{' '}
+                            <a href="/settings" className="underline font-medium">
+                              Verify your email in Settings
+                            </a>
+                          </>
+                        );
+                      }
+                      if (error?.response?.data?.error) {
+                        return error.response.data.error;
+                      }
+                      if (error instanceof Error) {
+                        return error.message;
+                      }
+                      return 'Failed to start import. Please try again.';
+                    })()}
                   </AlertDescription>
                 </Alert>
               )}

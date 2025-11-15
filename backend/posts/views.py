@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 
+from authentication.permissions import IsEmailVerified
 from .models import SavedPost, ImportJob
 from .serializers import (
     SavedPostSerializer,
@@ -235,9 +236,13 @@ class PostSearchView(APIView):
 class ImportPostsView(APIView):
     """
     POST /api/posts/import/ - Trigger Reddit saves import
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     def post(self, request):
         """Trigger import of Reddit saved posts"""

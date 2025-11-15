@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.db.models import Q
 
+from authentication.permissions import IsEmailVerified
 from .models import Reminder
 from .serializers import (
     ReminderSerializer,
@@ -22,9 +23,13 @@ class ReminderListCreateView(APIView):
     """
     GET /api/reminders/ - List user's reminders with optional filters
     POST /api/reminders/ - Create a new reminder (with subscription limit check)
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     def get(self, request):
         """
@@ -193,10 +198,14 @@ class ReminderDetailView(APIView):
     """
     GET /api/reminders/{id}/ - Get reminder details
     PATCH /api/reminders/{id}/ - Update reminder
-    DELETE /api/reminders/{id}/Delete reminder
+    DELETE /api/reminders/{id}/ - Delete reminder
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     def get_object(self, reminder_id, user):
         """Get reminder and verify ownership"""
@@ -334,9 +343,13 @@ class ReminderDetailView(APIView):
 class MarkReminderReadView(APIView):
     """
     POST /api/reminders/{id}/mark-read/ - Mark reminder as read
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     def post(self, request, reminder_id):
         """Mark reminder as read"""

@@ -33,11 +33,18 @@ This file provides guidance to Claude Code when working with this repository.
 3. User provides email (mandatory, no skip) → Verification email sent
 4. User verifies email → Full access unlocked (import posts, premium upgrade, reminders)
 
-**Protected Features (require verified email):**
-- Import Reddit saved posts
-- Upgrade to Premium (DodoPayments requires verified email)
-- Cancel subscription
-- Email reminder notifications
+**Email Verification Security (Production-Ready):**
+- **Permission Class:** `IsEmailVerified` (in `authentication.permissions.py`)
+- **Usage:** Add to `permission_classes = [IsAuthenticated, IsEmailVerified]` for protected endpoints
+- **Protected Endpoints:**
+  - `/api/posts/import/` - Import Reddit saved posts
+  - `/api/subscriptions/create-checkout/` - Upgrade to Premium
+  - `/api/subscriptions/cancel/` - Cancel subscription
+  - `/api/reminders/` (POST) - Create reminders
+  - `/api/reminders/{id}/` (PATCH, DELETE) - Update/delete reminders
+  - `/api/reminders/{id}/mark-read/` - Mark reminders as read
+- **Error Response:** `{"error": "Email verification required...", "code": "EMAIL_VERIFICATION_REQUIRED"}` (403)
+- **Frontend Handling:** Shows verification prompt with link to Settings page
 
 ## Code Standards
 
@@ -48,6 +55,8 @@ This file provides guidance to Claude Code when working with this repository.
    - Validate ALL user inputs (SQL injection, XSS, CSRF)
    - Use parameterized queries only
    - Environment variables for config
+   - **Email Verification Required:** ALWAYS add `IsEmailVerified` to permission_classes for endpoints that handle user data or premium features
+   - Rate limiting on auth endpoints
 
 2. **Error Handling**
    - Catch specific exceptions (no bare try/except)
@@ -74,7 +83,7 @@ cd backend
 python manage.py runserver          # Dev server (http://127.0.0.1:8000)
 python manage.py makemigrations     # Create migrations
 python manage.py migrate            # Apply migrations
-python -m pytest                    # Run all tests (280+ tests)
+python -m pytest                    # Run all tests (307 tests)
 ruff check . && ruff format .       # Lint and format
 
 # Celery (for background tasks and reminders)
