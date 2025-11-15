@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,8 @@ const Dashboard = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [filters, setFilters] = useState<SidebarFilters>({});
   const [selectedPost, setSelectedPost] = useState<SavedPost | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [allLoadedPosts, setAllLoadedPosts] = useState<SavedPost[]>([]);
 
   const { hasPosts, isLoading: isCheckingPosts } = useHasPosts();
 
@@ -59,9 +61,48 @@ const Dashboard = () => {
     search: searchQuery || undefined,
     subreddit: filters.subreddit,
     post_type: filters.postType,
+    page: currentPage,
   };
 
   const { data: posts, isLoading, error } = usePosts(postsFilters);
+
+  // Reset to page 1 when filters or search changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filters.subreddit, filters.postType]);
+
+  // Accumulate posts from all loaded pages
+  useEffect(() => {
+    if (posts?.results) {
+      if (currentPage === 1) {
+        // First page or filters changed - replace accumulated posts
+        setAllLoadedPosts(posts.results);
+      } else {
+        // Subsequent page - append new posts
+        setAllLoadedPosts(prev => {
+          // Check if posts are already loaded to avoid duplicates
+          const newPosts = posts.results.filter(
+            post => !prev.some(p => p.id === post.id)
+          );
+          return [...prev, ...newPosts];
+        });
+      }
+    } else if (posts?.results?.length === 0 && currentPage === 1) {
+      // Empty results on first page - clear accumulated posts
+      setAllLoadedPosts([]);
+    }
+  }, [posts, currentPage]);
+
+  // Determine if there are more pages to load
+  const hasMorePages = posts?.next !== null;
+  const isLoadingMore = isLoading && currentPage > 1;
+
+  // Handle Load More button click
+  const handleLoadMore = () => {
+    if (hasMorePages && !isLoading) {
+      setCurrentPage(prev => prev + 1);
+    }
+  };
 
   // Sidebar with filters
   const sidebar = (
@@ -115,8 +156,8 @@ const Dashboard = () => {
           />
         }
       >
-        {/* Loading State */}
-        {isLoading && (
+        {/* Loading State (Initial Load) */}
+        {isLoading && currentPage === 1 && (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             <span className="ml-3 text-muted-foreground">Loading posts...</span>
@@ -154,7 +195,7 @@ const Dashboard = () => {
               <SearchResults
                 query={searchQuery}
                 count={posts.count}
-                results={posts.results}
+                results={allLoadedPosts}
                 onClear={() => setSearchQuery('')}
               />
             ) : (
@@ -169,7 +210,7 @@ const Dashboard = () => {
             {/* Grid View */}
             {viewMode === 'grid' && (
               <PostsGrid
-                posts={posts.results}
+                posts={allLoadedPosts}
                 onPostClick={handlePostClick}
                 onEditNotes={handleEditNotes}
                 onDelete={handleDelete}
@@ -179,24 +220,54 @@ const Dashboard = () => {
             {/* List View */}
             {viewMode === 'list' && (
               <PostsList
-                posts={posts.results}
+                posts={allLoadedPosts}
                 onClick={handlePostClick}
                 onEditNotes={handleEditNotes}
                 onDelete={handleDelete}
               />
             )}
 
-            {/* Pagination Info */}
-            {posts.next && (
+            {/* Pagination Controls */}
+            {(hasMorePages || allLoadedPosts.length < posts.count) && (
+              <div className="mt-8 flex flex-col items-center gap-4">
+                <p className="text-sm text-muted-foreground">
+                  Showing {allLoadedPosts.length} of {posts.count} posts
+                </p>
+                <Button
+                  onClick={handleLoadMore}
+                  disabled={isLoadingMore || !hasMorePages}
+                  variant="outline"
+                  size="lg"
+                  className="min-w-[200px]"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Loading more...
+                    </>
+                  ) : (
+                    'Load More'
+                  )}
+                </Button>
+              </div>
+            )}
+
+            {/* All Posts Loaded Message */}
+            {!hasMorePages && allLoadedPosts.length === posts.count && posts.count > 20 && (
               <div className="mt-8 text-center">
                 <p className="text-sm text-muted-foreground">
-                  Showing {posts.results.length} of {posts.count} posts
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Load more functionality coming soon
+                  All {posts.count} posts loaded
                 </p>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Loading More State (for subsequent pages) */}
+        {isLoadingMore && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <span className="ml-3 text-sm text-muted-foreground">Loading more posts...</span>
           </div>
         )}
 
