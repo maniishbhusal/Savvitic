@@ -21,51 +21,66 @@ def api_client():
 @pytest.fixture
 def user(db):
     """
-    Creates and returns a basic user without Reddit authentication
+    Creates and returns a basic user with verified email
     """
-    return User.objects.create_user(
+    user = User.objects.create_user(
         username='testuser',
         email='testuser@example.com',
         password='testpass123'
     )
+    # Set email as verified and collection completed for testing
+    user.email_verified = True
+    user.email_collection_completed = True
+    user.save(update_fields=['email_verified', 'email_collection_completed'])
+    return user
 
 
 @pytest.fixture
 def user_with_reddit(db):
     """
-    Creates and returns a user with Reddit authentication
+    Creates and returns a user with Reddit authentication and verified email
     """
     from django.utils import timezone
     from datetime import timedelta
 
-    return User.objects.create_user(
+    user = User.objects.create_user(
         username='reddit_user',
-        email='reddit_user@reddit.placeholder.com',
+        email='reddit_user@example.com',
         password='testpass123',
         reddit_id='reddit123',
         reddit_access_token='reddit_access_token_123',
         reddit_refresh_token='reddit_refresh_token_123',
         reddit_token_expires_at=timezone.now() + timedelta(hours=1)
     )
+    # Set email as verified and collection completed for testing
+    user.email_verified = True
+    user.email_collection_completed = True
+    user.save(update_fields=['email_verified', 'email_collection_completed'])
+    return user
 
 
 @pytest.fixture
 def user_with_expired_reddit_token(db):
     """
-    Creates and returns a user with an expired Reddit token
+    Creates and returns a user with an expired Reddit token and verified email
     """
     from django.utils import timezone
     from datetime import timedelta
 
-    return User.objects.create_user(
+    user = User.objects.create_user(
         username='expired_reddit_user',
-        email='expired@reddit.placeholder.com',
+        email='expired@example.com',
         password='testpass123',
         reddit_id='reddit_expired_123',
         reddit_access_token='old_reddit_token',
         reddit_refresh_token='reddit_refresh_token_456',
         reddit_token_expires_at=timezone.now() - timedelta(hours=1)
     )
+    # Set email as verified and collection completed for testing
+    user.email_verified = True
+    user.email_collection_completed = True
+    user.save(update_fields=['email_verified', 'email_collection_completed'])
+    return user
 
 
 @pytest.fixture

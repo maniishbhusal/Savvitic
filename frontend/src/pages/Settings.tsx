@@ -406,11 +406,22 @@ const Settings = () => {
                   <div className="sm:col-span-2 text-sm font-mono text-xs">{user?.reddit_id}</div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="text-sm font-medium text-muted-foreground">Notification Email</div>
+                  <div className="text-sm font-medium text-muted-foreground">Email</div>
                   <div className="sm:col-span-2 text-sm">
-                    {user?.notification_email || (
-                      <span className="text-muted-foreground italic">Not configured</span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {user?.email || (
+                        <span className="text-muted-foreground italic">Not configured</span>
+                      )}
+                      {user?.email_verified ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                          Verified
+                        </span>
+                      ) : user?.email ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
+                          Unverified
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </CardContent>

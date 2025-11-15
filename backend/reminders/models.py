@@ -9,7 +9,7 @@ class Reminder(models.Model):
 
     Features:
     - In-app notifications (is_triggered, is_read flags)
-    - Optional email notifications (if user has notification_email set)
+    - Optional email notifications (if user has verified email set)
     - Snooze functionality (future enhancement)
     """
 

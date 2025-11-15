@@ -53,7 +53,7 @@ class TestTriggerSingleReminder:
         mock_send_email = mocker.patch("reminders.tasks.send_reminder_email.delay")
 
         # Configure user email
-        user.notification_email = "user@example.com"
+        user.email = "user@example.com"
         user.email_notifications_enabled = True
         user.save()
 
@@ -76,7 +76,7 @@ class TestTriggerSingleReminder:
         mock_send_email = mocker.patch("reminders.tasks.send_reminder_email.delay")
 
         # Configure user email but disable notifications
-        user.notification_email = "user@example.com"
+        user.email = "user@example.com"
         user.email_notifications_enabled = False
         user.save()
 
@@ -157,7 +157,7 @@ class TestSendReminderEmail:
         mock_render_html.return_value = "<html>Test email</html>"
 
         # Configure user email
-        user.notification_email = "user@example.com"
+        user.email = "user@example.com"
         user.email_notifications_enabled = True
         user.save()
 
@@ -183,7 +183,7 @@ class TestSendReminderEmail:
         # Check email parameters
         assert "Savvitic" in call_args.kwargs["subject"]
         assert reminder.post.title[:50] in call_args.kwargs["subject"]
-        assert user.notification_email in call_args.kwargs["recipient_list"]
+        assert user.email in call_args.kwargs["recipient_list"]
         assert call_args.kwargs["html_message"] is not None
         assert call_args.kwargs["fail_silently"] is False
 
@@ -198,7 +198,7 @@ class TestSendReminderEmail:
         mock_render_html.return_value = "<html>This is my custom note</html>"
 
         # Configure user email
-        user.notification_email = "user@example.com"
+        user.email = "user@example.com"
         user.email_notifications_enabled = True
         user.save()
 
@@ -223,8 +223,9 @@ class TestSendReminderEmail:
         """Test that email is not sent when user has no email configured"""
         mock_send_mail = mocker.patch("reminders.tasks.send_mail")
 
-        # User has no email configured
-        assert user.notification_email is None
+        # Clear user email to test no-email scenario
+        user.email = ''
+        user.save()
 
         # Create reminder
         reminder = Reminder.objects.create(
@@ -245,7 +246,7 @@ class TestSendReminderEmail:
         mock_send_mail = mocker.patch("reminders.tasks.send_mail")
 
         # Configure email but disable notifications
-        user.notification_email = "user@example.com"
+        user.email = "user@example.com"
         user.email_notifications_enabled = False
         user.save()
 

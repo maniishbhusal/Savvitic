@@ -5,21 +5,24 @@
 **Timeline:** 4-5 weeks
 **Goal:** Production-ready SaaS with 100+ posts (Free tier), unlimited (Premium via DodoPayments)
 
-**Current Status:** 🎯 **Phases 1-5 Complete** | Ready for Phase 6 (DodoPayments Integration)
+**Current Status:** 🎯 **Phases 1-5 Complete** | Ready for Production Testing
 
 ---
 
 ## ✅ COMPLETED
 
 ### Core Features
-- [x] **Authentication** - Reddit OAuth 2.0, JWT tokens, auto-refresh (51 tests)
+- [x] **Authentication** - Reddit OAuth 2.0, JWT tokens, auto-refresh, **mandatory email verification** (51 tests)
+- [x] **Email-Mandatory Flow** - New users provide email immediately after OAuth, email verification required for premium features
 - [x] **Infrastructure** - Celery + Redis for background tasks, email system
 - [x] **Subscriptions** - FREE (100 posts, 1 reminder) / PREMIUM (unlimited) tiers (41 tests)
 - [x] **Posts System** - Import Reddit saves, search, filter, organize (63 tests)
 - [x] **Tags** - Create, assign, filter by tags (47 tests)
 - [x] **Reminders** - In-app + email notifications with precise scheduling (53 tests)
-- [x] **Email Verification** - Verify email for notifications, auto-enable after verification (25 tests)
+- [x] **Email Verification** - Mandatory email collection, verification for notifications and billing (25 tests)
 - [x] **Settings** - Email preferences, notification settings, test email feature
+- [x] **EmailVerificationBanner** - Persistent banner for unverified users with resend functionality
+- [x] **DodoPayments Integration** - Requires verified email for customer creation and billing
 
 ### Recent Fixes
 - [x] **Reminder Edit Bug Fix** - Form pre-filling, button text, update instead of duplicate

@@ -75,7 +75,7 @@ class TestRedditCallbackView:
     """Test Reddit OAuth callback handling"""
 
     def test_callback_with_valid_code_creates_user(self, api_client, oauth_state, mock_reddit_api, mocker):
-        """Test successful OAuth callback creates new user"""
+        """Test successful OAuth callback creates new user and redirects to email collection"""
         # Mock timezone for consistent testing
         mock_now = timezone.now()
         mocker.patch('django.utils.timezone.now', return_value=mock_now)
@@ -88,19 +88,21 @@ class TestRedditCallbackView:
             follow=False
         )
 
-        # Should redirect to frontend with tokens
+        # New users should redirect to email-collection page (not /auth/callback)
         assert response.status_code == status.HTTP_302_FOUND
-        assert '/auth/callback?' in response.url
+        assert '/email-collection?' in response.url
         assert 'access_token=' in response.url
         assert 'refresh_token=' in response.url
         assert 'expires_at=' in response.url
 
-        # Verify user was created in database
+        # Verify user was created in database with empty email
         user = User.objects.get(reddit_id='reddit_id_123')
         assert user.username == 'reddit_test_user'
         assert user.reddit_access_token == 'new_reddit_access_token'
         assert user.reddit_refresh_token == 'new_reddit_refresh_token'
         assert user.reddit_token_expires_at is not None
+        assert user.email == ''  # New user has empty email
+        assert user.email_collection_completed is False  # Email not collected yet
 
         # Verify OAuth state was marked as used
         oauth_state.refresh_from_db()

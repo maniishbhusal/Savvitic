@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { UsageIndicator } from '@/components/subscriptions/UsageIndicator';
+import EmailVerificationBanner from '@/components/EmailVerificationBanner';
 
 export type ViewMode = 'grid' | 'list';
 
@@ -195,6 +196,9 @@ export const DashboardLayout = ({
             )}
           </div>
         </header>
+
+        {/* Email Verification Banner */}
+        <EmailVerificationBanner />
 
         {/* Main Content */}
         <main className="flex-1 overflow-y-auto">
