@@ -33,21 +33,18 @@ class User(AbstractUser):
         help_text="When the Reddit access token expires"
     )
 
-    # Email notification fields (optional - for reminder notifications)
-    notification_email = models.EmailField(
-        null=True,
-        blank=True,
-        help_text="Optional email for reminder notifications (not required for signup)"
-    )
+    # Email notification and verification fields
     email_notifications_enabled = models.BooleanField(
         default=False,
         help_text="Enable email notifications for reminders"
     )
-
-    # Email verification fields
     email_verified = models.BooleanField(
         default=False,
-        help_text="Whether the notification email has been verified"
+        help_text="Whether the user email has been verified"
+    )
+    email_collection_completed = models.BooleanField(
+        default=False,
+        help_text="Whether user has completed email collection during onboarding"
     )
     email_verification_token = models.CharField(
         max_length=64,
@@ -104,6 +101,11 @@ class User(AbstractUser):
         expiry_hours = getattr(settings, 'EMAIL_VERIFICATION_EXPIRY_HOURS', 24)
         expiry_time = self.email_verification_sent_at + timedelta(hours=expiry_hours)
         return timezone.now() >= expiry_time
+
+    @property
+    def is_onboarding_complete(self):
+        """Check if user has completed full onboarding (email collected and verified)"""
+        return self.email_collection_completed and self.email_verified and bool(self.email)
 
     def generate_verification_token(self):
         """Generate and save a new email verification token"""

@@ -51,20 +51,25 @@ class DodoPaymentsClient:
         Create a customer in DodoPayments.
 
         Args:
-            user: Django User instance with email and username
+            user: Django User instance with verified email
 
         Returns:
             Dict containing customer data with 'id' field
 
         Raises:
+            ValueError: If user email is not set or not verified
             Exception: If customer creation fails
         """
         try:
-            # Use notification_email if available, otherwise use a placeholder
-            email = user.notification_email or f"{user.username}@reddit-user.savvitic.com"
+            # Require verified email for DodoPayments customer creation
+            if not user.email:
+                raise ValueError("User must have an email address to create DodoPayments customer")
+
+            if not user.email_verified:
+                raise ValueError("User email must be verified to create DodoPayments customer")
 
             customer = self.client.customers.create(
-                email=email,
+                email=user.email,
                 name=user.username,
             )
 
@@ -75,7 +80,7 @@ class DodoPaymentsClient:
 
             return {
                 'id': customer.customer_id,
-                'email': email,
+                'email': user.email,
                 'name': user.username,
             }
 

@@ -47,10 +47,7 @@ def trigger_single_reminder(self, reminder_id):
         )
 
         # Send email if user has email notifications enabled
-        if (
-            reminder.user.notification_email
-            and reminder.user.email_notifications_enabled
-        ):
+        if reminder.user.email and reminder.user.email_notifications_enabled:
             send_reminder_email.delay(reminder_id)
 
     except Reminder.DoesNotExist:
@@ -82,7 +79,7 @@ def send_reminder_email(self, reminder_id):
         )
 
         # Check if user has email configured
-        if not reminder.user.notification_email:
+        if not reminder.user.email:
             logger.warning(
                 f"No email configured for user {reminder.user.id}",
                 extra={"reminder_id": reminder_id, "user_id": reminder.user.id},
@@ -100,7 +97,7 @@ def send_reminder_email(self, reminder_id):
         if not reminder.user.email_verified:
             logger.warning(
                 f"Email not verified for user {reminder.user.id}, skipping reminder email",
-                extra={"reminder_id": reminder_id, "user_id": reminder.user.id, "email": reminder.user.notification_email},
+                extra={"reminder_id": reminder_id, "user_id": reminder.user.id, "email": reminder.user.email},
             )
             return
 
@@ -129,7 +126,7 @@ def send_reminder_email(self, reminder_id):
             subject=subject,
             message=plain_message,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[reminder.user.notification_email],
+            recipient_list=[reminder.user.email],
             html_message=html_message,
             fail_silently=False,
         )
@@ -138,11 +135,11 @@ def send_reminder_email(self, reminder_id):
         reminder.mark_email_sent()
 
         logger.info(
-            f"Sent reminder email for reminder {reminder_id} to {reminder.user.notification_email}",
+            f"Sent reminder email for reminder {reminder_id} to {reminder.user.email}",
             extra={
                 "reminder_id": reminder_id,
                 "user_id": reminder.user.id,
-                "email": reminder.user.notification_email,
+                "email": reminder.user.email,
             },
         )
 
