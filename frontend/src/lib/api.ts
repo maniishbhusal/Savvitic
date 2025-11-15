@@ -602,7 +602,7 @@ export const updateNotificationEmail = async (
   enabled: boolean
 ): Promise<void> => {
   await api.patch('/auth/profile/', {
-    notification_email: email,
+    email: email,
     email_notifications_enabled: enabled,
   });
 };
