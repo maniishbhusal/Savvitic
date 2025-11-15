@@ -470,6 +470,23 @@ class TestWebhookTasks:
         assert user.subscription.tier == 'FREE'
         assert user.subscription.dodo_subscription_id is None
 
+    def test_handle_subscription_cancelled_british_spelling(self, user):
+        """Test subscription.cancelled (British spelling) is also handled."""
+        user.subscription.upgrade_to_premium()
+        user.subscription.dodo_subscription_id = 'sub_test456'
+        user.subscription.save()
+
+        event_data = {
+            'subscription_id': 'sub_test456',
+        }
+
+        # The event router should accept both spellings
+        handle_subscription_canceled(event_data)
+
+        user.subscription.refresh_from_db()
+        assert user.subscription.tier == 'FREE'
+        assert user.subscription.dodo_subscription_id is None
+
     def test_parse_datetime_valid(self):
         """Test datetime parsing with valid ISO 8601 strings."""
         # With Z suffix

@@ -58,7 +58,8 @@ def process_webhook_event(self, webhook_id, event_type, event_data):
         elif event_type == 'subscription.plan_changed':
             handle_subscription_plan_changed(event_data)
 
-        elif event_type == 'subscription.canceled':
+        elif event_type in ['subscription.canceled', 'subscription.cancelled']:
+            # Handle both American (canceled) and British (cancelled) spelling
             handle_subscription_canceled(event_data)
 
         elif event_type == 'subscription.renewed':
