@@ -403,10 +403,12 @@ const Settings = () => {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="text-sm font-medium text-muted-foreground">Reddit ID</div>
-                  <div className="sm:col-span-2 text-sm font-mono text-xs">{user?.reddit_id}</div>
+                  <div className="sm:col-span-2 text-xs font-mono">{user?.reddit_id}</div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="text-sm font-medium text-muted-foreground">Email</div>
+                  <div className="text-sm font-medium text-muted-foreground">
+                    Email
+                  </div>
                   <div className="sm:col-span-2 text-sm">
                     <div className="flex items-center gap-2">
                       {user?.email || (

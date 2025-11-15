@@ -46,12 +46,6 @@ const Reminders = () => {
     setEditDialogOpen(true);
   };
 
-  const handleReminderCreated = () => {
-    // Show email collection modal if user doesn't have email configured
-    if (hasReminders && !user?.notification_email) {
-      setEmailModalOpen(true);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-background">
