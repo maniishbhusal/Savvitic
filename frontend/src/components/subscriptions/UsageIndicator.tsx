@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { getUsageStats } from '@/lib/api';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Crown, FileText, Bell } from 'lucide-react';
+import { Crown, FileText, Bell, Sparkles } from 'lucide-react';
+import { useCreateCheckout } from '@/hooks/useSubscription';
 
 export const UsageIndicator = () => {
   const { data: usage, isLoading, error } = useQuery({
@@ -12,6 +14,15 @@ export const UsageIndicator = () => {
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchInterval: 5 * 60 * 1000, // Refetch every 5 minutes
   });
+
+  const createCheckout = useCreateCheckout();
+
+  const handleUpgrade = () => {
+    createCheckout.mutate({
+      success_url: `${window.location.origin}/checkout/success`,
+      cancel_url: window.location.href, // Return to current page if cancelled
+    });
+  };
 
   if (isLoading) {
     return (
@@ -117,17 +128,44 @@ export const UsageIndicator = () => {
           )}
         </div>
 
-        {/* Warning messages */}
+        {/* Warning messages and upgrade button */}
         {!usage.is_premium && (
           <>
-            {!usage.can_import_more && (
-              <div className="text-xs text-red-600 dark:text-red-400">
-                Post limit reached. Upgrade to continue importing.
-              </div>
-            )}
-            {!usage.can_create_reminder && (
-              <div className="text-xs text-red-600 dark:text-red-400">
-                Reminder limit reached. Upgrade for unlimited reminders.
+            {(!usage.can_import_more || !usage.can_create_reminder) && (
+              <div className="space-y-3 pt-2 border-t">
+                {/* Warning messages */}
+                <div className="space-y-1">
+                  {!usage.can_import_more && (
+                    <div className="text-xs text-red-600 dark:text-red-400 font-medium">
+                      Post limit reached. Upgrade to continue importing.
+                    </div>
+                  )}
+                  {!usage.can_create_reminder && (
+                    <div className="text-xs text-red-600 dark:text-red-400 font-medium">
+                      Reminder limit reached. Upgrade for unlimited reminders.
+                    </div>
+                  )}
+                </div>
+
+                {/* Upgrade button */}
+                <Button
+                  onClick={handleUpgrade}
+                  disabled={createCheckout.isPending}
+                  size="sm"
+                  className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 dark:from-purple-500 dark:to-blue-500 text-white"
+                >
+                  {createCheckout.isPending ? (
+                    <>
+                      <Sparkles className="mr-2 h-4 w-4 animate-spin" />
+                      Creating checkout...
+                    </>
+                  ) : (
+                    <>
+                      <Crown className="mr-2 h-4 w-4" />
+                      Upgrade to Premium
+                    </>
+                  )}
+                </Button>
               </div>
             )}
           </>

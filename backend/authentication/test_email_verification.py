@@ -40,8 +40,9 @@ def authenticated_client(api_client, user):
 @pytest.fixture
 def user_with_unverified_email(user):
     """User with unverified email"""
-    user.notification_email = 'test@example.com'
+    user.email = 'test@example.com'
     user.email_verified = False
+    user.email_collection_completed = True
     user.save()
     return user
 
@@ -49,8 +50,9 @@ def user_with_unverified_email(user):
 @pytest.fixture
 def user_with_verified_email(user):
     """User with verified email"""
-    user.notification_email = 'verified@example.com'
+    user.email = 'verified@example.com'
     user.email_verified = True
+    user.email_collection_completed = True
     user.save()
     return user
 
@@ -118,7 +120,8 @@ class TestSendVerificationEmailView:
         from django.core.cache import cache
         cache.clear()  # Clear cache to avoid rate limiting from other tests
 
-        user.notification_email = 'test@example.com'
+        user.email = 'test@example.com'
+        user.email_collection_completed = True
         user.save()
 
         response = authenticated_client.post('/api/auth/send-verification-email/')
@@ -151,7 +154,8 @@ class TestSendVerificationEmailView:
         from django.core.cache import cache
         cache.clear()  # Clear cache before test
 
-        user.notification_email = 'test@example.com'
+        user.email = 'test@example.com'
+        user.email_collection_completed = True
         user.save()
 
         # Send 3 emails (max limit)
@@ -240,14 +244,14 @@ class TestUserProfileEmailChange:
         with patch('authentication.tasks.send_verification_email_task.delay') as mock_task:
             response = authenticated_client.patch(
                 '/api/auth/profile/',
-                {'notification_email': new_email}
+                {'email': new_email}
             )
 
             assert response.status_code == status.HTTP_200_OK
 
             # Check email was updated
             user.refresh_from_db()
-            assert user.notification_email == new_email
+            assert user.email == new_email
             assert user.email_verified is False
             assert user.email_notifications_enabled is False
             assert user.email_verification_token is not None
@@ -257,31 +261,31 @@ class TestUserProfileEmailChange:
 
     def test_email_change_from_verified_to_new(self, authenticated_client, user_with_verified_email):
         """Test changing from verified email to new email"""
-        old_email = user_with_verified_email.notification_email
+        old_email = user_with_verified_email.email
         new_email = 'different@example.com'
 
         with patch('authentication.tasks.send_verification_email_task.delay') as mock_task:
             response = authenticated_client.patch(
                 '/api/auth/profile/',
-                {'notification_email': new_email}
+                {'email': new_email}
             )
 
             assert response.status_code == status.HTTP_200_OK
 
             user_with_verified_email.refresh_from_db()
-            assert user_with_verified_email.notification_email == new_email
+            assert user_with_verified_email.email == new_email
             assert user_with_verified_email.email_verified is False  # Re-verification required
 
             mock_task.assert_called_once()
 
     def test_no_verification_when_email_unchanged(self, authenticated_client, user_with_verified_email):
         """Test that unchanged email doesn't trigger verification"""
-        original_email = user_with_verified_email.notification_email
+        original_email = user_with_verified_email.email
 
         with patch('authentication.tasks.send_verification_email_task.delay') as mock_task:
             response = authenticated_client.patch(
                 '/api/auth/profile/',
-                {'notification_email': original_email}
+                {'email': original_email}
             )
 
             assert response.status_code == status.HTTP_200_OK
@@ -302,7 +306,8 @@ class TestEmailSending:
         # Override email backend for this test to use console backend
         settings.EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 
-        user.notification_email = 'test@example.com'
+        user.email = 'test@example.com'
+        user.email_collection_completed = True
         user.save()
 
         # Clear mail outbox
@@ -326,7 +331,8 @@ class TestEmailSending:
 
     def test_verification_email_contains_correct_link(self, user):
         """Test that verification email contains correct verification link"""
-        user.notification_email = 'test@example.com'
+        user.email = 'test@example.com'
+        user.email_collection_completed = True
         user.save()
         token = user.generate_verification_token()
 
@@ -343,7 +349,8 @@ class TestEmailSending:
 
     def test_verification_email_without_token(self, user):
         """Test email sending fails without token"""
-        user.notification_email = 'test@example.com'
+        user.email = 'test@example.com'
+        user.email_collection_completed = True
         user.email_verification_token = None
         user.save()
 
@@ -428,7 +435,7 @@ class TestReminderEmailBlocking:
 
         # Email should be sent
         assert len(mail.outbox) == 1
-        assert mail.outbox[0].to == [user_with_verified_email.notification_email]
+        assert mail.outbox[0].to == [user_with_verified_email.email]
 
 
 @pytest.mark.django_db

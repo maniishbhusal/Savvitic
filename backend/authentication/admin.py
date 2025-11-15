@@ -14,7 +14,8 @@ class UserAdmin(BaseUserAdmin):
         'username',
         'email',
         'reddit_id',
-        'notification_email',
+        'email_verified',
+        'email_collection_completed',
         'email_notifications_enabled',
         'has_reddit_auth',
         'is_staff',
@@ -33,10 +34,13 @@ class UserAdmin(BaseUserAdmin):
                 'reddit_token_expires_at',
             )
         }),
-        ('Email Notifications', {
+        ('Email & Notifications', {
             'fields': (
-                'notification_email',
+                'email_collection_completed',
+                'email_verified',
                 'email_notifications_enabled',
+                'email_verification_token',
+                'email_verification_sent_at',
             )
         }),
         ('Timestamps', {

@@ -29,11 +29,11 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f'User {user_id} not found'))
             return
 
-        if not user.notification_email:
-            self.stdout.write(self.style.ERROR(f'User {user_id} has no notification email set'))
+        if not user.email:
+            self.stdout.write(self.style.ERROR(f'User {user_id} has no email set'))
             return
 
-        self.stdout.write(self.style.WARNING(f'Sending verification email to {user.notification_email}...'))
+        self.stdout.write(self.style.WARNING(f'Sending verification email to {user.email}...'))
 
         # Generate token
         token = user.generate_verification_token()

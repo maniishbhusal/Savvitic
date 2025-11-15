@@ -135,17 +135,25 @@ class RedditCallbackView(APIView):
             if not reddit_username or not reddit_id:
                 return redirect(f"{frontend_url}/?error=invalid_user_data")
             
+            # Create or update user
+            # For new users: empty email (will be collected after OAuth)
+            # For existing users: preserve their existing data
             user, created = User.objects.update_or_create(
                 reddit_id=reddit_id,
                 defaults={
                     'username': reddit_username,
-                    'email': f'{reddit_username}@reddit.placeholder.com',
                     'reddit_access_token': access_token,
                     'reddit_refresh_token': refresh_token,
                     'reddit_token_expires_at': token_expires_at,
                 }
             )
-            
+
+            # If this is a new user, set empty email to trigger email collection
+            if created:
+                user.email = ''
+                user.email_collection_completed = False
+                user.save(update_fields=['email', 'email_collection_completed'])
+
             # Generate JWT tokens for your app
             refresh = RefreshToken.for_user(user)
             jwt_access_token = str(refresh.access_token)
@@ -154,9 +162,19 @@ class RedditCallbackView(APIView):
             # Calculate JWT token expiration time (timestamp in seconds)
             access_token_expires_at = int((timezone.now() + settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME']).timestamp())
 
+            # Determine redirect URL based on email collection status
+            # New users or users without email -> email collection page
+            # Existing users with email -> dashboard
+            if not user.email_collection_completed or not user.email:
+                redirect_path = "/email-collection"
+                logger.info(f"New user {user.id} created, redirecting to email collection")
+            else:
+                redirect_path = "/auth/callback"
+                logger.info(f"Existing user {user.id} logged in, redirecting to dashboard")
+
             # Redirect to frontend with tokens and expiration time
             return redirect(
-                f"{frontend_url}/auth/callback?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}&expires_at={access_token_expires_at}"
+                f"{frontend_url}{redirect_path}?access_token={jwt_access_token}&refresh_token={jwt_refresh_token}&expires_at={access_token_expires_at}"
             )
             
         except requests.exceptions.RequestException as e:
@@ -187,7 +205,7 @@ class UserProfileView(APIView):
         from authentication.tasks import send_verification_email_task
 
         user = request.user
-        old_email = user.notification_email
+        old_email = user.email
 
         serializer = UserSerializer(
             user,
@@ -197,9 +215,9 @@ class UserProfileView(APIView):
         if serializer.is_valid():
             user = serializer.save()
 
-            # Check if notification_email was changed
-            new_email = user.notification_email
-            if 'notification_email' in request.data and new_email != old_email:
+            # Check if email was changed
+            new_email = user.email
+            if 'email' in request.data and new_email != old_email:
                 if new_email:
                     # Email was added or changed - require re-verification
                     user.email_verified = False
@@ -348,6 +366,81 @@ class CustomTokenRefreshView(BaseTokenRefreshView):
         return response
 
 
+class CompleteEmailSetupView(APIView):
+    """Complete email setup during onboarding (after Reddit OAuth)"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from authentication.tasks import send_verification_email_task
+
+        user = request.user
+        email = request.data.get('email')
+        enable_notifications = request.data.get('email_notifications_enabled', True)
+
+        # Validate email is provided
+        if not email:
+            return Response(
+                {
+                    'error': 'Email is required',
+                    'code': 'EMAIL_REQUIRED'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate email format
+        from django.core.validators import validate_email
+        from django.core.exceptions import ValidationError
+
+        try:
+            validate_email(email)
+        except ValidationError:
+            return Response(
+                {
+                    'error': 'Invalid email format',
+                    'code': 'INVALID_EMAIL'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Check if email is already taken by another user
+        if User.objects.filter(email=email).exclude(id=user.id).exists():
+            return Response(
+                {
+                    'error': 'This email is already in use',
+                    'code': 'EMAIL_IN_USE'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Update user email and settings
+        user.email = email
+        user.email_collection_completed = True
+        user.email_verified = False  # Needs verification
+        user.email_notifications_enabled = enable_notifications
+        user.save(update_fields=[
+            'email',
+            'email_collection_completed',
+            'email_verified',
+            'email_notifications_enabled'
+        ])
+
+        # Generate verification token and send email
+        user.generate_verification_token()
+        send_verification_email_task.delay(user.id)
+
+        logger.info(
+            f"Email setup completed for user {user.id}, verification email sent",
+            extra={'user_id': user.id, 'email': email}
+        )
+
+        return Response({
+            'message': 'Email setup completed. Please check your inbox for verification link.',
+            'email': email,
+            'email_notifications_enabled': enable_notifications,
+            'expires_in_hours': settings.EMAIL_VERIFICATION_EXPIRY_HOURS
+        })
+
+
 class SendVerificationEmailView(APIView):
     """Send or resend email verification email"""
     permission_classes = [IsAuthenticated]
@@ -358,11 +451,11 @@ class SendVerificationEmailView(APIView):
 
         user = request.user
 
-        # Check if user has notification email
-        if not user.notification_email:
+        # Check if user has email
+        if not user.email:
             return Response(
                 {
-                    'error': 'No notification email set. Please add an email first.',
+                    'error': 'No email set. Please add an email first.',
                     'code': 'NO_EMAIL'
                 },
                 status=status.HTTP_400_BAD_REQUEST
@@ -403,12 +496,12 @@ class SendVerificationEmailView(APIView):
 
             logger.info(
                 f"Verification email triggered for user {user.id}",
-                extra={'user_id': user.id, 'email': user.notification_email}
+                extra={'user_id': user.id, 'email': user.email}
             )
 
             return Response({
                 'message': 'Verification email sent successfully. Please check your inbox.',
-                'email': user.notification_email,
+                'email': user.email,
                 'expires_in_hours': settings.EMAIL_VERIFICATION_EXPIRY_HOURS
             })
 
@@ -466,7 +559,7 @@ class VerifyEmailView(APIView):
 
             logger.info(
                 f"Email verified successfully for user {user.id}, notifications auto-enabled",
-                extra={'user_id': user.id, 'email': user.notification_email}
+                extra={'user_id': user.id, 'email': user.email}
             )
 
             # Redirect to frontend success page

@@ -6,7 +6,6 @@ import { Bell, Plus, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   RemindersList,
-  EmailCollectionModal,
   CreateReminderFromList,
   CreateReminderDialog,
 } from '@/components/reminders';
@@ -27,7 +26,6 @@ import type { ReminderFilter, Reminder } from '@/lib/api';
  */
 const Reminders = () => {
   const [activeTab, setActiveTab] = useState<ReminderFilter>('upcoming');
-  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [createReminderOpen, setCreateReminderOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
@@ -48,12 +46,6 @@ const Reminders = () => {
     setEditDialogOpen(true);
   };
 
-  const handleReminderCreated = () => {
-    // Show email collection modal if user doesn't have email configured
-    if (hasReminders && !user?.notification_email) {
-      setEmailModalOpen(true);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -192,12 +184,6 @@ const Reminders = () => {
         />
       )}
 
-      {/* Email Collection Modal - Shows if user doesn't have email configured */}
-      <EmailCollectionModal
-        open={emailModalOpen}
-        onOpenChange={setEmailModalOpen}
-        onSuccess={handleReminderCreated}
-      />
     </div>
   );
 };

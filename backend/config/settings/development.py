@@ -6,7 +6,7 @@ DEBUG = True
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = "django-insecure-+=)a=my+n3+*#e1t1zj59qi(13oskaoq(oyntu9wtz)1@k#yum"
 
-ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]
+ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1", "86d62c1eef59.ngrok-free.app"]
 
 # CORS settings
 CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:8080').split(',')
@@ -53,3 +53,9 @@ DATABASES = {
 # Option 2: File backend - saves emails to files (easier to see in development)
 EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
 EMAIL_FILE_PATH = BASE_DIR.parent / "sent_emails"  # Emails saved to backend/sent_emails/
+
+# DodoPayments webhook verification bypass for local development with ngrok
+# SECURITY: This should NEVER be True in production!
+# Ngrok modifies requests which breaks webhook signature verification.
+# For production, always use proper signature verification.
+BYPASS_WEBHOOK_VERIFICATION = True

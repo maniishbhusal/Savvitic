@@ -7,10 +7,11 @@ interface User {
   username: string;
   reddit_id: string;
   email: string;
-  notification_email?: string | null;
+  email_collection_completed?: boolean;
   email_notifications_enabled?: boolean;
   email_verified?: boolean;
   email_verification_sent_at?: string | null;
+  is_onboarding_complete?: boolean;
   has_reddit_auth?: boolean;
 }
 

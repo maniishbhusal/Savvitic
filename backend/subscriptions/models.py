@@ -222,3 +222,52 @@ class UserSubscription(models.Model):
             f"User {self.user.id} downgraded to FREE",
             extra={'user_id': self.user.id, 'tier': 'FREE'}
         )
+
+
+class WebhookEvent(models.Model):
+    """
+    Track processed DodoPayments webhook events for idempotency.
+
+    Prevents duplicate processing of webhook events by storing
+    the unique webhook_id and tracking processing status.
+    """
+
+    webhook_id = models.CharField(
+        max_length=255,
+        unique=True,
+        db_index=True,
+        help_text="Unique webhook identifier from webhook-id header"
+    )
+    event_type = models.CharField(
+        max_length=100,
+        help_text="Event type (e.g., subscription.active, payment.succeeded)"
+    )
+    payload = models.JSONField(
+        help_text="Complete event data payload from DodoPayments"
+    )
+    processed = models.BooleanField(
+        default=False,
+        help_text="Whether this event has been processed successfully"
+    )
+    processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Timestamp when event was processed"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="When webhook event was received"
+    )
+
+    class Meta:
+        db_table = 'webhook_events'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['webhook_id']),
+            models.Index(fields=['event_type']),
+            models.Index(fields=['processed', 'created_at']),
+        ]
+
+    def __str__(self):
+        status = "processed" if self.processed else "pending"
+        return f"{self.event_type} - {self.webhook_id} ({status})"

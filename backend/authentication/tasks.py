@@ -28,13 +28,13 @@ def send_verification_email_task(self, user_id):
         # Get user
         user = User.objects.get(id=user_id)
 
-        if not user.notification_email:
+        if not user.email:
             logger.warning(
-                f"Cannot send verification email: user {user_id} has no notification_email"
+                f"Cannot send verification email: user {user_id} has no email"
             )
             return {
                 'success': False,
-                'error': 'No notification email set'
+                'error': 'No email set'
             }
 
         if not user.email_verification_token:
@@ -53,7 +53,7 @@ def send_verification_email_task(self, user_id):
         # Prepare context for email templates
         context = {
             'username': user.username,
-            'email': user.notification_email,
+            'email': user.email,
             'verification_link': verification_link,
             'expiry_hours': settings.EMAIL_VERIFICATION_EXPIRY_HOURS,
             'frontend_url': frontend_url,
@@ -74,14 +74,14 @@ def send_verification_email_task(self, user_id):
             subject='Verify Your Email - Savvitic',
             message=plain_message,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.notification_email],
+            recipient_list=[user.email],
             html_message=html_message,
             fail_silently=False,
         )
 
         logger.info(
-            f"Verification email sent successfully to user {user_id} at {user.notification_email}",
-            extra={'user_id': user_id, 'email': user.notification_email}
+            f"Verification email sent successfully to user {user_id} at {user.email}",
+            extra={'user_id': user_id, 'email': user.email}
         )
 
         return {
