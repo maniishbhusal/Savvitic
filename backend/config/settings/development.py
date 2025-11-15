@@ -53,3 +53,9 @@ DATABASES = {
 # Option 2: File backend - saves emails to files (easier to see in development)
 EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
 EMAIL_FILE_PATH = BASE_DIR.parent / "sent_emails"  # Emails saved to backend/sent_emails/
+
+# DodoPayments webhook verification bypass for local development with ngrok
+# SECURITY: This should NEVER be True in production!
+# Ngrok modifies requests which breaks webhook signature verification.
+# For production, always use proper signature verification.
+BYPASS_WEBHOOK_VERIFICATION = True

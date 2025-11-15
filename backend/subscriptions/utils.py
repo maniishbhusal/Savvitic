@@ -23,6 +23,12 @@ def verify_dodo_webhook(request: HttpRequest) -> bool:
     concatenating webhook-id, webhook-timestamp, and the raw payload
     (separated by periods), then signing with the webhook secret.
 
+    In development with ngrok, signature verification can be bypassed by setting
+    BYPASS_WEBHOOK_VERIFICATION=True in development.py. This is necessary because
+    ngrok modifies requests in ways that break signature verification.
+
+    SECURITY: NEVER set BYPASS_WEBHOOK_VERIFICATION=True in production!
+
     Args:
         request: Django HttpRequest object containing webhook headers and body
 
@@ -32,10 +38,28 @@ def verify_dodo_webhook(request: HttpRequest) -> bool:
     Raises:
         ValueError: If required headers are missing
     """
+    # Development bypass for ngrok
+    if getattr(settings, 'BYPASS_WEBHOOK_VERIFICATION', False):
+        logger.warning(
+            "⚠️  WEBHOOK SIGNATURE VERIFICATION BYPASSED (development mode)",
+            extra={'webhook_id': request.headers.get('webhook-id')}
+        )
+        return True
+
     # Get required headers
     webhook_id = request.headers.get('webhook-id')
     webhook_timestamp = request.headers.get('webhook-timestamp')
     webhook_signature = request.headers.get('webhook-signature')
+
+    logger.info(
+        "Verifying webhook signature",
+        extra={
+            'webhook_id': webhook_id,
+            'has_timestamp': bool(webhook_timestamp),
+            'has_signature': bool(webhook_signature),
+            'signature_length': len(webhook_signature) if webhook_signature else 0
+        }
+    )
 
     if not all([webhook_id, webhook_timestamp, webhook_signature]):
         logger.warning(
@@ -43,7 +67,8 @@ def verify_dodo_webhook(request: HttpRequest) -> bool:
             extra={
                 'has_id': bool(webhook_id),
                 'has_timestamp': bool(webhook_timestamp),
-                'has_signature': bool(webhook_signature)
+                'has_signature': bool(webhook_signature),
+                'all_headers': dict(request.headers)
             }
         )
         raise ValueError("Missing required webhook headers")
@@ -59,6 +84,16 @@ def verify_dodo_webhook(request: HttpRequest) -> bool:
         # Construct the signed message: webhook-id.webhook-timestamp.payload
         signed_message = f"{webhook_id}.{webhook_timestamp}.{raw_body.decode('utf-8')}"
 
+        logger.debug(
+            "Constructing signature",
+            extra={
+                'webhook_id': webhook_id,
+                'timestamp': webhook_timestamp,
+                'body_length': len(raw_body),
+                'signed_message_length': len(signed_message)
+            }
+        )
+
         # Compute HMAC SHA256 signature
         expected_signature = hmac.new(
             settings.DODO_WEBHOOK_SECRET.encode('utf-8'),
@@ -73,17 +108,28 @@ def verify_dodo_webhook(request: HttpRequest) -> bool:
             # Handle versioned signature format: "v1,abc123..."
             signature_value = webhook_signature.split(',', 1)[1]
 
+        logger.debug(
+            "Comparing signatures",
+            extra={
+                'webhook_id': webhook_id,
+                'expected_sig_prefix': expected_signature[:20],
+                'received_sig_prefix': signature_value[:20],
+                'expected_length': len(expected_signature),
+                'received_length': len(signature_value)
+            }
+        )
+
         # Compare signatures using constant-time comparison
         is_valid = hmac.compare_digest(expected_signature, signature_value)
 
         if is_valid:
             logger.info(
-                "Webhook signature verified successfully",
+                "✓ Webhook signature verified successfully",
                 extra={'webhook_id': webhook_id}
             )
         else:
             logger.warning(
-                "Webhook signature verification failed",
+                "✗ Webhook signature verification failed",
                 extra={
                     'webhook_id': webhook_id,
                     'expected_prefix': expected_signature[:10],
