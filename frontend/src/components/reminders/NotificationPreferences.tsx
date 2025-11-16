@@ -36,7 +36,7 @@ export const NotificationPreferences = ({
   // Initialize from user data
   useEffect(() => {
     if (user) {
-      setEmail(user.notification_email || '');
+      setEmail(user.email || '');
       setEnabled(user.email_notifications_enabled || false);
     }
   }, [user]);
@@ -44,7 +44,7 @@ export const NotificationPreferences = ({
   // Track changes
   useEffect(() => {
     if (user) {
-      const emailChanged = email.trim() !== (user.notification_email || '');
+      const emailChanged = email.trim() !== (user.email || '');
       const enabledChanged = enabled !== (user.email_notifications_enabled || false);
       setHasChanges(emailChanged || enabledChanged);
     }
@@ -178,7 +178,7 @@ export const NotificationPreferences = ({
     <div className={className}>
       <div className="space-y-6">
         {/* Email Verification Warning */}
-        {user?.notification_email && !user?.email_verified && (
+        {user?.email && !user?.email_verified && (
           <Alert className="border-yellow-500/50 bg-yellow-50 dark:bg-yellow-950/20">
             <AlertCircle className="h-4 w-4 text-yellow-600" />
             <AlertDescription className="text-sm text-yellow-800 dark:text-yellow-200">
@@ -186,7 +186,7 @@ export const NotificationPreferences = ({
                 <p className="font-medium">Email verification required</p>
                 <p className="text-xs">
                   You must verify your email to receive reminder notifications.
-                  Check your inbox at <strong>{user.notification_email}</strong> for the verification link.
+                  Check your inbox at <strong>{user.email}</strong> for the verification link.
                 </p>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   <Button
@@ -246,7 +246,7 @@ export const NotificationPreferences = ({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="notification-email">Email Address</Label>
-            {user?.notification_email && (
+            {user?.email && (
               <Badge variant={user?.email_verified ? "default" : "secondary"} className="text-xs">
                 {user?.email_verified ? (
                   <>
@@ -321,7 +321,7 @@ export const NotificationPreferences = ({
         )}
 
         {/* Success Indicator */}
-        {user?.notification_email && user?.email_verified && !hasChanges && !error && (
+        {user?.email && user?.email_verified && !hasChanges && !error && (
           <div className="flex items-center gap-2 text-sm text-green-600">
             <CheckCircle2 className="h-4 w-4" />
             <span>Email notifications are configured and verified</span>

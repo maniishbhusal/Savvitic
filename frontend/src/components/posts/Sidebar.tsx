@@ -129,8 +129,9 @@ export const PostsSidebar = ({
   const handleFilterChange = (newFilters: Partial<SidebarFilters>) => {
     if (!onFilterChange) return;
 
-    // Clear all filters when clicking "All Bookmarks"
-    if ('subreddit' in newFilters && newFilters.subreddit === undefined) {
+    // Clear all filters only if ALL values are undefined (explicit clear)
+    const hasAnyDefinedValue = Object.values(newFilters).some(val => val !== undefined);
+    if (!hasAnyDefinedValue) {
       onFilterChange({});
       return;
     }
@@ -252,7 +253,7 @@ export const PostsSidebar = ({
                 By Subreddit
               </Button>
             </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-1 pl-6 mt-1">
+            <CollapsibleContent className="space-y-1 pl-6 mt-1 max-h-[300px] overflow-y-auto">
               {isLoadingSubreddits ? (
                 // Loading skeletons
                 Array.from({ length: 5 }).map((_, i) => (

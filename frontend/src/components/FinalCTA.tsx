@@ -76,7 +76,7 @@ const FinalCTA = () => {
 
               {/* Subheadline */}
               <p className="text-xl lg:text-2xl text-white/90 max-w-2xl mx-auto leading-relaxed">
-                Join hundreds of Reddit power users who have tamed their saved posts.
+                Join hundreds of Reddit power users who have Organized their saved posts.
               </p>
 
               {/* CTA Button */}

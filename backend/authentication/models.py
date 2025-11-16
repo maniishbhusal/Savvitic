@@ -60,6 +60,19 @@ class User(AbstractUser):
         help_text="When the verification email was last sent"
     )
 
+    # Reddit saved posts sync tracking
+    last_import_completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the last successful import of Reddit saved posts completed"
+    )
+    last_synced_reddit_post_id = models.CharField(
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text="Reddit ID of the most recently synced post (for incremental sync)"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     

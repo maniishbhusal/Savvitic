@@ -17,11 +17,13 @@ class SavedPostAdmin(admin.ModelAdmin):
         "post_type",
         "author",
         "score",
+        "tags_display",
         "saved_at",
         "is_deleted",
     ]
-    list_filter = ["post_type", "subreddit", "is_deleted", "saved_at"]
+    list_filter = ["post_type", "subreddit", "is_deleted", "saved_at", "tags"]
     search_fields = ["title", "content", "author", "subreddit", "reddit_post_id"]
+    filter_horizontal = ["tags"]
     readonly_fields = ["reddit_post_id", "saved_at", "last_synced_at", "deleted_at"]
     date_hierarchy = "saved_at"
     ordering = ["-saved_at"]
@@ -51,7 +53,7 @@ class SavedPostAdmin(admin.ModelAdmin):
         ),
         (
             "User Data",
-            {"fields": ("notes",)},
+            {"fields": ("notes", "tags")},
         ),
         (
             "Meta",
@@ -67,6 +69,15 @@ class SavedPostAdmin(admin.ModelAdmin):
         return obj.title[:75] + "..." if len(obj.title) > 75 else obj.title
 
     title_truncated.short_description = "Title"
+
+    def tags_display(self, obj):
+        """Display tags as comma-separated list"""
+        tags = obj.tags.all()
+        if tags:
+            return ", ".join([tag.name for tag in tags])
+        return "-"
+
+    tags_display.short_description = "Tags"
 
 
 @admin.register(ImportJob)

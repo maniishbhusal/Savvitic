@@ -11,6 +11,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 
+from authentication.permissions import IsEmailVerified
 from .models import UserSubscription, WebhookEvent
 from .serializers import (
     UserSubscriptionSerializer,
@@ -141,9 +142,13 @@ class CreateCheckoutSessionView(APIView):
     POST /api/subscriptions/create-checkout/
 
     Create a DodoPayments checkout session for upgrading to Premium.
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     @extend_schema(
         summary="Create checkout session",
@@ -365,9 +370,13 @@ class CancelSubscriptionView(APIView):
 
     Cancel the user's active Premium subscription.
     Subscription will remain active until the current billing period ends.
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     @extend_schema(
         summary="Cancel subscription",

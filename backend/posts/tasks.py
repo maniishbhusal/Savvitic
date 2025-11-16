@@ -9,6 +9,7 @@ from datetime import datetime
 from celery import shared_task
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from authentication.utils import get_valid_reddit_token
 from subscriptions.exceptions import UsageLimitExceeded
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(bind=True, max_retries=3)
-def import_reddit_saves_task(self, user_id: int, import_job_id: int):
+def import_reddit_saves_task(self, user_id: int, import_job_id: int, incremental: bool = False):
     """
     Celery task to import Reddit saved posts for a user.
     Handles pagination, rate limiting, and subscription limits.
@@ -28,6 +29,7 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
     Args:
         user_id: ID of the user
         import_job_id: ID of the ImportJob to track progress
+        incremental: If True, only fetch new posts since last sync
 
     Returns:
         dict: Summary of import results
@@ -39,9 +41,10 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
         user = User.objects.select_related("subscription").get(id=user_id)
         import_job = ImportJob.objects.get(id=import_job_id)
 
+        sync_type = "incremental" if incremental else "full"
         logger.info(
-            f"Starting Reddit saves import for user {user.username} (job {import_job_id})",
-            extra={"user_id": user_id, "job_id": import_job_id},
+            f"Starting {sync_type} Reddit saves import for user {user.username} (job {import_job_id})",
+            extra={"user_id": user_id, "job_id": import_job_id, "incremental": incremental},
         )
 
         # Mark job as started
@@ -68,6 +71,7 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
         total_failed = 0
         after_cursor = None
         has_more = True
+        reached_synced_post = False  # Track if we've reached previously synced content
 
         # First, get total count estimate
         logger.info("Fetching first batch to estimate total items...")
@@ -80,10 +84,13 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
             import_job.save(update_fields=["total_items"])
 
             # Process first batch immediately
-            saved, failed = _process_batch(user, first_batch["items"], import_job)
+            saved, failed, should_stop = _process_batch(
+                user, first_batch["items"], import_job, incremental
+            )
             total_saved += saved
             total_failed += failed
             total_fetched += len(first_batch["items"])
+            reached_synced_post = should_stop
 
             after_cursor = first_batch["after"]
             has_more = first_batch["has_more"]
@@ -101,7 +108,7 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
 
         # Continue fetching remaining batches
         batch_count = 1
-        while has_more and after_cursor:
+        while has_more and after_cursor and not reached_synced_post:
             batch_count += 1
 
             # Check subscription limit before fetching more
@@ -138,10 +145,21 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
                 import_job.save(update_fields=["total_items"])
 
                 # Process batch
-                saved, failed = _process_batch(user, batch_data["items"], import_job)
+                saved, failed, should_stop = _process_batch(
+                    user, batch_data["items"], import_job, incremental
+                )
                 total_saved += saved
                 total_failed += failed
                 total_fetched += len(batch_data["items"])
+                reached_synced_post = should_stop
+
+                # Stop if we've reached previously synced content (incremental sync)
+                if reached_synced_post:
+                    logger.info(
+                        f"Incremental sync: reached previously synced content at {total_fetched} posts",
+                        extra={"user_id": user_id, "job_id": import_job_id},
+                    )
+                    break
 
                 # Update progress
                 elapsed_time = time.time() - start_time
@@ -184,6 +202,19 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
         # Update user's subscription posts count
         user.subscription.increment_posts_count(count=total_saved)
 
+        # Update sync tracking fields on user (for incremental sync)
+        if total_saved > 0:
+            # Get the most recent post to track for next sync
+            most_recent_post = SavedPost.objects.filter(user=user).order_by('-reddit_created_at').first()
+            if most_recent_post:
+                user.last_synced_reddit_post_id = most_recent_post.reddit_post_id
+                user.last_import_completed_at = timezone.now()
+                user.save(update_fields=['last_synced_reddit_post_id', 'last_import_completed_at'])
+                logger.info(
+                    f"Updated sync tracking for user {user.username}: last_post_id={most_recent_post.reddit_post_id}",
+                    extra={"user_id": user_id},
+                )
+
         elapsed = time.time() - start_time
         logger.info(
             f"Import completed for user {user.username}: "
@@ -194,6 +225,7 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
                 "total_saved": total_saved,
                 "total_failed": total_failed,
                 "duration_seconds": elapsed,
+                "incremental": incremental,
             },
         )
 
@@ -240,7 +272,7 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int):
         return {"success": False, "error": error_msg}
 
 
-def _process_batch(user, posts_data: list, import_job: ImportJob) -> tuple:
+def _process_batch(user, posts_data: list, import_job: ImportJob, incremental: bool = False) -> tuple:
     """
     Process a batch of posts and save to database.
 
@@ -248,15 +280,37 @@ def _process_batch(user, posts_data: list, import_job: ImportJob) -> tuple:
         user: User instance
         posts_data: List of parsed post dictionaries
         import_job: ImportJob instance for tracking
+        incremental: If True, stop when reaching previously synced content
 
     Returns:
-        tuple: (saved_count, failed_count)
+        tuple: (saved_count, failed_count, should_stop)
     """
     saved_count = 0
     failed_count = 0
+    should_stop = False
 
     for post_data in posts_data:
         try:
+            # Check for incremental sync stop conditions
+            if incremental:
+                # Stop if we've reached the last synced post (by ID)
+                if user.last_synced_reddit_post_id and post_data["reddit_post_id"] == user.last_synced_reddit_post_id:
+                    logger.info(
+                        f"Incremental sync: reached last synced post ID {user.last_synced_reddit_post_id}",
+                        extra={"user_id": user.id},
+                    )
+                    should_stop = True
+                    break
+
+                # Stop if we've reached posts older than last import (time-based fallback)
+                if user.last_import_completed_at and post_data["reddit_created_at"] < user.last_import_completed_at:
+                    logger.info(
+                        f"Incremental sync: reached posts older than last import ({user.last_import_completed_at})",
+                        extra={"user_id": user.id},
+                    )
+                    should_stop = True
+                    break
+
             # Check subscription limit for each post
             if not user.subscription.can_import_more_posts(count=1):
                 logger.info(
@@ -305,4 +359,4 @@ def _process_batch(user, posts_data: list, import_job: ImportJob) -> tuple:
             failed_count += 1
             continue
 
-    return saved_count, failed_count
+    return saved_count, failed_count, should_stop

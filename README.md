@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Tame Your Reddit Saved Posts**
+**Organize Your Reddit Saved Posts**
 
 A powerful search engine for your Reddit saved posts. Organize, search, and resurface your saved content in one clean dashboard.
 

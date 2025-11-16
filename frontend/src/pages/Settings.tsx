@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,7 +17,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Settings as SettingsIcon, ArrowLeft, Mail, Bell, CreditCard, Crown, ExternalLink, Loader2, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { NotificationPreferences } from '@/components/reminders';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSubscription, useCreateCheckout, useCancelSubscription, useBillingPortal } from '@/hooks/useSubscription';
@@ -32,6 +32,7 @@ import { useSubscription, useCreateCheckout, useCancelSubscription, useBillingPo
  */
 const Settings = () => {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState('notifications');
   const { data: subscription, isLoading: subscriptionLoading } = useSubscription();
   const createCheckout = useCreateCheckout();
@@ -44,6 +45,26 @@ const Settings = () => {
       cancel_url: `${window.location.origin}/settings`,
     });
   };
+
+  // Auto-trigger upgrade if coming from pricing page
+  useEffect(() => {
+    const shouldAutoUpgrade = searchParams.get('upgrade') === 'true';
+
+    if (shouldAutoUpgrade && subscription?.tier === 'FREE' && !createCheckout.isPending) {
+      // Switch to subscription tab
+      setActiveTab('subscription');
+
+      // Remove the upgrade param from URL
+      setSearchParams({});
+
+      // Trigger upgrade
+      createCheckout.mutate({
+        success_url: `${window.location.origin}/checkout/success`,
+        cancel_url: `${window.location.origin}/settings`,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, subscription?.tier, createCheckout.isPending]);
 
   const handleCancelSubscription = () => {
     cancelSubscription.mutate();

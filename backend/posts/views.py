@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 
+from authentication.permissions import IsEmailVerified
 from .models import SavedPost, ImportJob
 from .serializers import (
     SavedPostSerializer,
@@ -43,7 +44,7 @@ class PostsListView(APIView):
             # Base queryset - only user's posts, exclude deleted
             queryset = SavedPost.objects.filter(
                 user=request.user, is_deleted=False
-            ).select_related("user")
+            ).select_related("user").prefetch_related("tags")
 
             # Apply filters from query params
             subreddit = request.query_params.get("subreddit")
@@ -53,6 +54,11 @@ class PostsListView(APIView):
             post_type = request.query_params.get("post_type")
             if post_type:
                 queryset = queryset.filter(post_type=post_type)
+
+            # Filter by tag
+            tag = request.query_params.get("tag")
+            if tag:
+                queryset = queryset.filter(tags__id=tag)
 
             # Search in title, content, and notes
             search = request.query_params.get("search")
@@ -235,15 +241,22 @@ class PostSearchView(APIView):
 class ImportPostsView(APIView):
     """
     POST /api/posts/import/ - Trigger Reddit saves import
+
+    Requires:
+    - User authentication
+    - Verified email address
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsEmailVerified]
 
     def post(self, request):
         """Trigger import of Reddit saved posts"""
         from subscriptions.exceptions import UsageLimitExceeded
 
         try:
+            # Get incremental parameter from request body (default: False for full import)
+            incremental = request.data.get('incremental', False)
+
             # Check subscription limit first
             if not request.user.subscription.can_import_more_posts():
                 raise UsageLimitExceeded(limit_type="posts")
@@ -282,23 +295,28 @@ class ImportPostsView(APIView):
                 user=request.user, status="PENDING", total_items=0
             )
 
-            # Trigger Celery task
-            task = import_reddit_saves_task.delay(request.user.id, import_job.id)
+            # Trigger Celery task with incremental parameter
+            task = import_reddit_saves_task.delay(
+                request.user.id, import_job.id, incremental
+            )
 
+            sync_type = "incremental" if incremental else "full"
             logger.info(
-                f"Started import job {import_job.id} for user {request.user.username}",
+                f"Started {sync_type} import job {import_job.id} for user {request.user.username}",
                 extra={
                     "user_id": request.user.id,
                     "job_id": import_job.id,
                     "task_id": task.id,
+                    "incremental": incremental,
                 },
             )
 
             return Response(
                 {
-                    "message": "Import started successfully",
+                    "message": f"{sync_type.capitalize()} import started successfully",
                     "job_id": import_job.id,
                     "task_id": task.id,
+                    "incremental": incremental,
                 },
                 status=status.HTTP_202_ACCEPTED,
             )

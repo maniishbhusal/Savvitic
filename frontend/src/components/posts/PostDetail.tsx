@@ -501,36 +501,14 @@ export const PostDetail = ({
             </div>
 
             {/* Tag Picker */}
-            <div className="space-y-3">
-              <TagPicker
-                availableTags={allTags}
-                selectedTags={currentTags}
-                onTagsChange={handleTagsChange}
-                onCreateTag={handleCreateTag}
-                placeholder="Add tags to organize this post..."
-              />
-
-              {/* Display current tags with remove option */}
-              {currentTags.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {currentTags.map((tag) => (
-                    <TagBadge
-                      key={tag.id}
-                      name={tag.name}
-                      color={tag.color}
-                      onRemove={() => handleRemoveTag(tag.id)}
-                      size="md"
-                    />
-                  ))}
-                </div>
-              )}
-
-              {currentTags.length === 0 && (
-                <p className="text-sm text-muted-foreground italic">
-                  No tags yet. Use the picker above to add some.
-                </p>
-              )}
-            </div>
+            <TagPicker
+              availableTags={allTags}
+              selectedTags={currentTags}
+              onTagsChange={handleTagsChange}
+              onRemoveTag={handleRemoveTag}
+              onCreateTag={handleCreateTag}
+              placeholder="Add tags to organize this post..."
+            />
           </div>
 
           {/* Error messages */}

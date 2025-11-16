@@ -297,6 +297,7 @@ export interface PostsFilters {
   subreddit?: string;
   post_type?: PostType;
   search?: string;
+  tag?: number;
   page?: number;
 }
 
@@ -309,6 +310,7 @@ export const getPosts = async (filters?: PostsFilters): Promise<PostsListRespons
   if (filters?.subreddit) params.append('subreddit', filters.subreddit);
   if (filters?.post_type) params.append('post_type', filters.post_type);
   if (filters?.search) params.append('search', filters.search);
+  if (filters?.tag) params.append('tag', filters.tag.toString());
   if (filters?.page) params.append('page', filters.page.toString());
 
   const response = await api.get(`/posts/?${params.toString()}`);
@@ -354,6 +356,14 @@ export const searchPosts = async (query: string): Promise<PostsListResponse> => 
  */
 export const importRedditPosts = async (): Promise<ImportPostsResponse> => {
   const response = await api.post('/posts/import/');
+  return response.data;
+};
+
+/**
+ * Trigger incremental sync of new Reddit saved posts
+ */
+export const syncRedditPosts = async (): Promise<ImportPostsResponse> => {
+  const response = await api.post('/posts/import/', { incremental: true });
   return response.data;
 };
 
@@ -602,7 +612,7 @@ export const updateNotificationEmail = async (
   enabled: boolean
 ): Promise<void> => {
   await api.patch('/auth/profile/', {
-    notification_email: email,
+    email: email,
     email_notifications_enabled: enabled,
   });
 };

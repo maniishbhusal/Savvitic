@@ -36,7 +36,7 @@ const Testimonials = () => {
             Loved by Reddit Power Users
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Join hundreds of users who have finally tamed their Reddit saves.
+            Join hundreds of users who have finally Organized their Reddit saves.
           </p>
         </div>
 

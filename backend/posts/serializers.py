@@ -11,6 +11,7 @@ class SavedPostSerializer(serializers.ModelSerializer):
     """
     Serializer for SavedPost - List view with minimal fields.
     """
+    tags = TagSerializer(many=True, read_only=True)
 
     class Meta:
         model = SavedPost
@@ -28,7 +29,8 @@ class SavedPostSerializer(serializers.ModelSerializer):
             "num_comments",
             "saved_at",
             "reddit_created_at",
-            "notes"
+            "notes",
+            "tags"
         ]
         read_only_fields = [
             "id",
