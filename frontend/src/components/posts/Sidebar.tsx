@@ -253,7 +253,7 @@ export const PostsSidebar = ({
                 By Subreddit
               </Button>
             </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-1 pl-6 mt-1">
+            <CollapsibleContent className="space-y-1 pl-6 mt-1 max-h-[300px] overflow-y-auto">
               {isLoadingSubreddits ? (
                 // Loading skeletons
                 Array.from({ length: 5 }).map((_, i) => (
