@@ -62,6 +62,7 @@ const Dashboard = () => {
     search: searchQuery || undefined,
     subreddit: filters.subreddit,
     post_type: filters.postType,
+    tag: filters.tagId,
     page: currentPage,
   };
 
@@ -70,7 +71,7 @@ const Dashboard = () => {
   // Reset to page 1 when filters or search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filters.subreddit, filters.postType]);
+  }, [searchQuery, filters.subreddit, filters.postType, filters.tagId]);
 
   // Accumulate posts from all loaded pages
   useEffect(() => {

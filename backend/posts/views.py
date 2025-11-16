@@ -44,7 +44,7 @@ class PostsListView(APIView):
             # Base queryset - only user's posts, exclude deleted
             queryset = SavedPost.objects.filter(
                 user=request.user, is_deleted=False
-            ).select_related("user")
+            ).select_related("user").prefetch_related("tags")
 
             # Apply filters from query params
             subreddit = request.query_params.get("subreddit")
@@ -54,6 +54,11 @@ class PostsListView(APIView):
             post_type = request.query_params.get("post_type")
             if post_type:
                 queryset = queryset.filter(post_type=post_type)
+
+            # Filter by tag
+            tag = request.query_params.get("tag")
+            if tag:
+                queryset = queryset.filter(tags__id=tag)
 
             # Search in title, content, and notes
             search = request.query_params.get("search")

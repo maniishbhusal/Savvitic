@@ -22,6 +22,7 @@ interface TagPickerProps {
   availableTags: Tag[];
   selectedTags: Tag[];
   onTagsChange: (tags: Tag[]) => void;
+  onRemoveTag?: (tagId: number) => void;
   onCreateTag?: (name: string) => Promise<Tag>;
   placeholder?: string;
   maxTags?: number;
@@ -36,6 +37,7 @@ export const TagPicker = ({
   availableTags,
   selectedTags,
   onTagsChange,
+  onRemoveTag,
   onCreateTag,
   placeholder = 'Select tags...',
   maxTags = 50,
@@ -76,7 +78,13 @@ export const TagPicker = ({
   };
 
   const handleRemoveTag = (tagId: number) => {
-    onTagsChange(selectedTags.filter((tag) => tag.id !== tagId));
+    if (onRemoveTag) {
+      // Use the dedicated remove handler if provided
+      onRemoveTag(tagId);
+    } else {
+      // Fallback to filtering the tags array
+      onTagsChange(selectedTags.filter((tag) => tag.id !== tagId));
+    }
   };
 
   const handleCreateTag = async () => {

@@ -297,6 +297,7 @@ export interface PostsFilters {
   subreddit?: string;
   post_type?: PostType;
   search?: string;
+  tag?: number;
   page?: number;
 }
 
@@ -309,6 +310,7 @@ export const getPosts = async (filters?: PostsFilters): Promise<PostsListRespons
   if (filters?.subreddit) params.append('subreddit', filters.subreddit);
   if (filters?.post_type) params.append('post_type', filters.post_type);
   if (filters?.search) params.append('search', filters.search);
+  if (filters?.tag) params.append('tag', filters.tag.toString());
   if (filters?.page) params.append('page', filters.page.toString());
 
   const response = await api.get(`/posts/?${params.toString()}`);

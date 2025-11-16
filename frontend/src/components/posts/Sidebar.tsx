@@ -129,8 +129,9 @@ export const PostsSidebar = ({
   const handleFilterChange = (newFilters: Partial<SidebarFilters>) => {
     if (!onFilterChange) return;
 
-    // Clear all filters when clicking "All Bookmarks"
-    if ('subreddit' in newFilters && newFilters.subreddit === undefined) {
+    // Clear all filters only if ALL values are undefined (explicit clear)
+    const hasAnyDefinedValue = Object.values(newFilters).some(val => val !== undefined);
+    if (!hasAnyDefinedValue) {
       onFilterChange({});
       return;
     }
