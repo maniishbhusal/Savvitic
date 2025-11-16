@@ -17,6 +17,7 @@ import {
   SearchResults,
   NoPostsEmptyState,
   NoSearchResultsEmptyState,
+  SyncButton,
 } from '@/components/posts';
 import { NotificationBell } from '@/components/reminders';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
@@ -115,6 +116,7 @@ const Dashboard = () => {
   // Custom header actions
   const headerActions = (
     <div className="flex items-center gap-2">
+      <SyncButton />
       <NotificationBell />
       <Link to="/settings">
         <Button variant="ghost" size="sm">

@@ -358,6 +358,14 @@ export const importRedditPosts = async (): Promise<ImportPostsResponse> => {
 };
 
 /**
+ * Trigger incremental sync of new Reddit saved posts
+ */
+export const syncRedditPosts = async (): Promise<ImportPostsResponse> => {
+  const response = await api.post('/posts/import/', { incremental: true });
+  return response.data;
+};
+
+/**
  * Get latest import job status
  */
 export const getImportStatus = async (): Promise<ImportJob> => {

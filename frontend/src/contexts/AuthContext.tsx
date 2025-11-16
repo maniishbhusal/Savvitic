@@ -13,6 +13,8 @@ interface User {
   email_verification_sent_at?: string | null;
   is_onboarding_complete?: boolean;
   has_reddit_auth?: boolean;
+  last_import_completed_at?: string | null;
+  last_synced_reddit_post_id?: string | null;
 }
 
 interface AuthContextType {

@@ -249,6 +249,9 @@ class ImportPostsView(APIView):
         from subscriptions.exceptions import UsageLimitExceeded
 
         try:
+            # Get incremental parameter from request body (default: False for full import)
+            incremental = request.data.get('incremental', False)
+
             # Check subscription limit first
             if not request.user.subscription.can_import_more_posts():
                 raise UsageLimitExceeded(limit_type="posts")
@@ -287,23 +290,28 @@ class ImportPostsView(APIView):
                 user=request.user, status="PENDING", total_items=0
             )
 
-            # Trigger Celery task
-            task = import_reddit_saves_task.delay(request.user.id, import_job.id)
+            # Trigger Celery task with incremental parameter
+            task = import_reddit_saves_task.delay(
+                request.user.id, import_job.id, incremental
+            )
 
+            sync_type = "incremental" if incremental else "full"
             logger.info(
-                f"Started import job {import_job.id} for user {request.user.username}",
+                f"Started {sync_type} import job {import_job.id} for user {request.user.username}",
                 extra={
                     "user_id": request.user.id,
                     "job_id": import_job.id,
                     "task_id": task.id,
+                    "incremental": incremental,
                 },
             )
 
             return Response(
                 {
-                    "message": "Import started successfully",
+                    "message": f"{sync_type.capitalize()} import started successfully",
                     "job_id": import_job.id,
                     "task_id": task.id,
+                    "incremental": incremental,
                 },
                 status=status.HTTP_202_ACCEPTED,
             )

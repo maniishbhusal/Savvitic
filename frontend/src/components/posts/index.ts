@@ -31,3 +31,4 @@ export {
   NoPostsEmptyState,
   NoSearchResultsEmptyState,
 } from './EmptyState';
+export { default as SyncButton } from './SyncButton';

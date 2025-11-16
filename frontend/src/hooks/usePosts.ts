@@ -6,6 +6,7 @@ import {
   deletePost,
   searchPosts,
   importRedditPosts,
+  syncRedditPosts,
   getImportStatus,
   getSubreddits,
   type PostsFilters,
@@ -161,6 +162,21 @@ export const useImportPosts = () => {
 
   return useMutation<ImportPostsResponse, Error, void>({
     mutationFn: importRedditPosts,
+    onSuccess: () => {
+      // Start polling import status
+      queryClient.invalidateQueries({ queryKey: postsKeys.importStatus() });
+    },
+  });
+};
+
+/**
+ * Sync new Reddit saved posts (incremental import)
+ */
+export const useSyncPosts = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<ImportPostsResponse, Error, void>({
+    mutationFn: syncRedditPosts,
     onSuccess: () => {
       // Start polling import status
       queryClient.invalidateQueries({ queryKey: postsKeys.importStatus() });
