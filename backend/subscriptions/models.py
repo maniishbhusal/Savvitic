@@ -130,6 +130,9 @@ class UserSubscription(models.Model):
         """
         Check if user can create more reminders.
 
+        For FREE tier users, only counts ACTIVE reminders against limit.
+        This allows users to have inactive (disabled) reminders that don't count.
+
         Returns:
             bool: True if user has capacity, False otherwise
         """
@@ -139,7 +142,14 @@ class UserSubscription(models.Model):
         if self.reminders_limit == -1:
             return True
 
-        return self.reminders_count < self.reminders_limit
+        # Count only active reminders for FREE tier
+        from reminders.models import Reminder
+        active_count = Reminder.objects.filter(
+            user=self.user,
+            is_active=True
+        ).count()
+
+        return active_count < self.reminders_limit
 
     def increment_posts_count(self, count=1):
         """
@@ -210,17 +220,69 @@ class UserSubscription(models.Model):
         )
 
     def downgrade_to_free(self):
-        """Downgrade user to FREE tier with standard limits."""
+        """
+        Downgrade user to FREE tier with standard limits.
+
+        Handles excess data:
+        - Disables reminders beyond limit (keeps oldest reminders active)
+        - Revokes Celery tasks for disabled reminders
+        - Posts remain visible (limited by API to 100 most recent)
+        """
+        from reminders.models import Reminder
+        from reminders.tasks import revoke_reminder_task
+
+        # Update subscription tier and limits
         self.tier = 'FREE'
         self.posts_limit = 100
         self.reminders_limit = 1
         self.subscription_status = 'ACTIVE'
         self.dodo_subscription_id = None
         self.cancel_at_period_end = False
+
+        # Handle excess reminders: disable all beyond limit
+        # Keep oldest reminders active (user has more history with them)
+        upcoming_reminders = Reminder.objects.filter(
+            user=self.user,
+            is_triggered=False
+        ).order_by('created_at')  # Oldest first
+
+        total_upcoming = upcoming_reminders.count()
+        disabled_count = 0
+
+        if total_upcoming > self.reminders_limit:
+            # Disable reminders beyond limit (newer ones)
+            excess_reminders = upcoming_reminders[self.reminders_limit:]
+
+            for reminder in excess_reminders:
+                reminder.is_active = False
+                reminder.save(update_fields=['is_active', 'updated_at'])
+
+                # Revoke scheduled Celery task
+                if reminder.celery_task_id:
+                    try:
+                        revoke_reminder_task(reminder.celery_task_id)
+                        logger.info(
+                            f"Revoked task {reminder.celery_task_id} for reminder {reminder.id}",
+                            extra={'user_id': self.user.id, 'reminder_id': reminder.id}
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            f"Failed to revoke task {reminder.celery_task_id}: {str(e)}",
+                            extra={'user_id': self.user.id, 'reminder_id': reminder.id}
+                        )
+
+                disabled_count += 1
+
         self.save()
+
         logger.info(
-            f"User {self.user.id} downgraded to FREE",
-            extra={'user_id': self.user.id, 'tier': 'FREE'}
+            f"User {self.user.id} downgraded to FREE: {disabled_count} reminders disabled",
+            extra={
+                'user_id': self.user.id,
+                'tier': 'FREE',
+                'total_reminders': total_upcoming,
+                'disabled_reminders': disabled_count
+            }
         )
 
 
