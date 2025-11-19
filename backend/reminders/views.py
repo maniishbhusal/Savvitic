@@ -244,6 +244,16 @@ class ReminderDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        # Block editing inactive reminders on FREE tier
+        if not reminder.is_active and request.user.subscription.tier == 'FREE':
+            return Response(
+                {
+                    "error": "This reminder is inactive. Upgrade to Premium to edit inactive reminders or delete it to create a new one.",
+                    "code": "INACTIVE_REMINDER"
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         try:
             # Check if reminder_date is being changed
             old_date = reminder.reminder_date
