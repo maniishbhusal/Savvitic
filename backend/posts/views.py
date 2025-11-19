@@ -70,6 +70,13 @@ class PostsListView(APIView):
             # Order by reddit_created_at (newest Reddit posts first)
             queryset = queryset.order_by("-reddit_created_at")
 
+            # For FREE tier users, limit to subscription limit (show most recent posts only)
+            # This prevents showing excess posts after downgrade from PREMIUM
+            if request.user.subscription.tier == 'FREE':
+                limit = request.user.subscription.posts_limit
+                if limit > 0:  # -1 means unlimited
+                    queryset = queryset[:limit]
+
             # Paginate
             paginator = self.pagination_class()
             page = paginator.paginate_queryset(queryset, request)
