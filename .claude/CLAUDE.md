@@ -131,6 +131,104 @@ npm run lint                        # Lint code
 - No placeholder emails allowed
 - Uses `user.email` directly for billing
 
+**Subscription Downgrade Handling (PREMIUM → FREE):**
+
+The system implements a **Hybrid Approach** for managing excess data when users downgrade from PREMIUM to FREE tier:
+
+**Posts Handling (Soft Archive):**
+- Posts beyond FREE tier limit (100) remain in database but are **hidden from API responses**
+- API endpoint (`/api/posts/`) limits queryset to `posts_limit` for FREE tier users
+- Users see warning banner: "X posts archived. Showing 100 of Y posts (FREE tier limit)."
+- All posts become visible again if user upgrades back to PREMIUM
+- **No data loss** - posts are preserved in database
+
+**Reminders Handling (Selective Disable):**
+- NEW field: `is_active` (Boolean, indexed) - tracks whether reminder is active
+- NEW field: `celery_task_id` (CharField) - stores Celery task ID for revocation
+- When downgrading, system keeps **oldest upcoming reminders active** (up to FREE limit = 1)
+- Excess reminders are marked `is_active = False` and their Celery tasks are **revoked**
+- Inactive reminders remain visible in UI but:
+  - Displayed with reduced opacity and "Inactive" badge
+  - Cannot be edited (PATCH returns 403 error)
+  - Show upgrade prompt: "This reminder is inactive due to FREE tier limits"
+  - Users can delete inactive reminders to create new ones
+- All reminders become active again if user upgrades back to PREMIUM
+
+**Implementation Details:**
+
+Backend (`subscriptions/models.py`):
+```python
+def downgrade_to_free(self):
+    """Downgrade user to FREE tier with standard limits."""
+    from reminders.models import Reminder
+    from reminders.tasks import revoke_reminder_task
+
+    self.tier = 'FREE'
+    self.posts_limit = 100
+    self.reminders_limit = 1
+
+    # Disable excess reminders (keep oldest active)
+    upcoming_reminders = Reminder.objects.filter(
+        user=self.user,
+        is_triggered=False
+    ).order_by('created_at')  # Oldest first
+
+    if upcoming_reminders.count() > self.reminders_limit:
+        excess_reminders = upcoming_reminders[self.reminders_limit:]
+        for reminder in excess_reminders:
+            reminder.is_active = False
+            reminder.save(update_fields=['is_active', 'updated_at'])
+
+            # Revoke scheduled Celery task
+            if reminder.celery_task_id:
+                revoke_reminder_task(reminder.celery_task_id)
+
+    self.save()
+```
+
+```python
+def can_create_reminder(self):
+    """Check if user can create more reminders."""
+    if self.tier == 'PREMIUM':
+        return True
+
+    # For FREE tier, count only ACTIVE reminders
+    from reminders.models import Reminder
+    active_count = Reminder.objects.filter(
+        user=self.user,
+        is_active=True
+    ).count()
+
+    return active_count < self.reminders_limit
+```
+
+Frontend Warning Banners:
+- **Dashboard.tsx** displays two Alert components when excess data exists:
+  - Orange banner for archived posts (with post counts and upgrade CTA)
+  - Amber banner for inactive reminders (with reminder counts and upgrade CTA)
+- **RemindersList.tsx** styles inactive reminders:
+  - Grayed out card with reduced opacity
+  - "Inactive" badge next to title
+  - Warning box with upgrade prompt
+  - Edit button disabled with tooltip
+
+**API Endpoints:**
+- `GET /api/subscriptions/excess-data/` - Returns excess data information
+  - Posts: `{total, limit, excess, can_import, visible}`
+  - Reminders: `{total, active, inactive, limit, excess, can_create}`
+
+**Downgrade Triggers:**
+- DodoPayments webhook events:
+  - `subscription.canceled` - User cancels subscription
+  - `subscription.failed` - Payment failed (3 retry attempts)
+  - `subscription.expired` - Subscription expired without renewal
+- Calls `subscription.downgrade_to_free()` which handles all cleanup
+
+**Upgrade Restoration:**
+- When user upgrades to PREMIUM, all inactive reminders are **re-activated**
+- Their Celery tasks are **rescheduled** with original `reminder_date`
+- All archived posts become visible immediately (no API limits)
+
 ### Reminders System (`reminders/models.py`)
 
 **Hybrid Notification System:**
@@ -218,6 +316,7 @@ if user.email and user.email_verified and user.email_notifications_enabled:
 
 ### Subscriptions
 - `GET /api/subscriptions/usage/` - Current usage stats
+- `GET /api/subscriptions/excess-data/` - **NEW:** Excess data info after downgrade (posts/reminders counts)
 - `POST /api/subscriptions/create-checkout/` - Create DodoPayments checkout (requires verified email)
 - `POST /api/subscriptions/webhook/` - DodoPayments webhook handler
 - `POST /api/subscriptions/cancel/` - Cancel subscription (requires verified email)
