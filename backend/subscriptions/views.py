@@ -80,6 +80,78 @@ class UsageStatsView(APIView):
             )
 
 
+class ExcessDataView(APIView):
+    """
+    GET /api/subscriptions/excess-data/
+
+    Get information about excess data after subscription downgrade.
+    Returns counts of posts/reminders that exceed FREE tier limits.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get excess data counts for FREE tier users"""
+        try:
+            from posts.models import SavedPost
+            from reminders.models import Reminder
+
+            user = request.user
+            subscription = user.subscription
+
+            # Count total active posts (not deleted)
+            total_posts = SavedPost.objects.filter(
+                user=user,
+                is_deleted=False
+            ).count()
+
+            # Count reminders
+            total_reminders = Reminder.objects.filter(user=user).count()
+            active_reminders = Reminder.objects.filter(
+                user=user,
+                is_active=True
+            ).count()
+            inactive_reminders = total_reminders - active_reminders
+
+            # Calculate excess
+            posts_excess = max(0, total_posts - subscription.posts_limit) if subscription.posts_limit > 0 else 0
+            reminders_excess = max(0, total_reminders - subscription.reminders_limit) if subscription.reminders_limit > 0 else 0
+
+            data = {
+                "posts": {
+                    "total": total_posts,
+                    "limit": subscription.posts_limit,
+                    "excess": posts_excess,
+                    "can_import": subscription.can_import_more_posts(),
+                    "visible": min(total_posts, subscription.posts_limit) if subscription.tier == 'FREE' else total_posts
+                },
+                "reminders": {
+                    "total": total_reminders,
+                    "active": active_reminders,
+                    "inactive": inactive_reminders,
+                    "limit": subscription.reminders_limit,
+                    "excess": reminders_excess,
+                    "can_create": subscription.can_create_reminder()
+                }
+            }
+
+            return Response(data, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(
+                f"Error fetching excess data: {str(e)}",
+                exc_info=True,
+                extra={'user_id': request.user.id}
+            )
+            return Response(
+                {
+                    'error': 'Failed to fetch excess data',
+                    'code': 'EXCESS_DATA_ERROR'
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
 class SubscriptionDetailView(APIView):
     """
     GET /api/subscriptions/me/
