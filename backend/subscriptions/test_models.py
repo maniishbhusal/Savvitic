@@ -71,10 +71,32 @@ class TestUserSubscription:
 
     def test_can_create_reminder_free_tier_at_limit(self, user):
         """Test FREE tier user cannot create reminder when at limit."""
+        from reminders.models import Reminder
+        from posts.models import SavedPost
+        from django.utils import timezone
+
         subscription = user.subscription
-        subscription.reminders_count = 1
         subscription.reminders_limit = 1
         subscription.save()
+
+        # Create a saved post for the reminder
+        post = SavedPost.objects.create(
+            user=user,
+            reddit_post_id='test123',
+            title='Test Post',
+            url='https://reddit.com/r/test/test123',
+            subreddit='test',
+            post_type='link',
+            reddit_created_at=timezone.now()
+        )
+
+        # Create 1 active reminder (at limit)
+        Reminder.objects.create(
+            user=user,
+            post=post,
+            reminder_date=timezone.now() + timezone.timedelta(days=1),
+            is_active=True
+        )
 
         assert subscription.can_create_reminder() is False
 
