@@ -38,6 +38,12 @@ class Reminder(models.Model):
     )
 
     # Status tracking
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        help_text="False when disabled due to subscription downgrade (FREE tier limit)"
+    )
+
     is_triggered = models.BooleanField(
         default=False,
         db_index=True,
@@ -71,6 +77,13 @@ class Reminder(models.Model):
         null=True,
         blank=True,
         help_text="When email notification was sent (if user has email enabled)"
+    )
+
+    celery_task_id = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        help_text="Celery task ID for scheduled reminder (for revoking on update/delete)"
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
