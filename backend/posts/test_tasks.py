@@ -84,6 +84,12 @@ class TestImportRedditSavesTask:
         """Test import with multiple batches/pagination"""
         mock_get_token.return_value = "valid_token"
 
+        # Upgrade to PREMIUM to avoid subscription limit checks during batch processing
+        subscription = user_with_reddit.subscription
+        subscription.tier = "PREMIUM"
+        subscription.posts_limit = -1  # Unlimited
+        subscription.save()
+
         mock_client = Mock()
         mock_reddit_client_class.return_value = mock_client
 
@@ -170,13 +176,26 @@ class TestImportRedditSavesTask:
         subscription = user_with_reddit.subscription
         subscription.tier = "FREE"
         subscription.posts_limit = 100
-        subscription.posts_count = 100  # Already at limit
         subscription.save()
+
+        # Create 100 actual posts in database to reach limit
+        for i in range(100):
+            SavedPost.objects.create(
+                user=user_with_reddit,
+                reddit_post_id=f"t3_existing_{i}",
+                title=f"Existing Post {i}",
+                content="",
+                author="author",
+                subreddit="test",
+                post_type="text",
+                url=f"https://reddit.com/r/test/{i}",
+                reddit_created_at=timezone.now(),
+            )
 
         mock_client = Mock()
         mock_reddit_client_class.return_value = mock_client
 
-        # Return 2 posts, but should not import any due to limit
+        # Return 1 post, but should not import any due to limit
         mock_client.fetch_saved_posts.return_value = {
             "items": [
                 {
@@ -206,9 +225,7 @@ class TestImportRedditSavesTask:
         assert result["success"] is True
         # Should not import any posts (already at limit)
         assert result["total_saved"] == 0
-
-        subscription.refresh_from_db()
-        assert subscription.posts_count == 100  # Still at limit
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 100
 
     @patch("posts.tasks.RedditAPIClient")
     @patch("posts.tasks.get_valid_reddit_token")
@@ -290,10 +307,11 @@ class TestProcessBatch:
             },
         ]
 
-        saved, failed = _process_batch(user_with_reddit, posts_data, import_job)
+        saved, failed, should_stop = _process_batch(user_with_reddit, posts_data, import_job)
 
         assert saved == 2
         assert failed == 0
+        assert should_stop is False
         assert SavedPost.objects.filter(user=user_with_reddit).count() == 2
 
     def test_process_batch_update_existing(self, user_with_reddit):
@@ -333,11 +351,12 @@ class TestProcessBatch:
             }
         ]
 
-        saved, failed = _process_batch(user_with_reddit, posts_data, import_job)
+        saved, failed, should_stop = _process_batch(user_with_reddit, posts_data, import_job)
 
         # Should update, not create new
         assert saved == 0  # Not newly created
         assert failed == 0
+        assert should_stop is False
         assert SavedPost.objects.filter(user=user_with_reddit).count() == 1
 
         # Verify updates
@@ -381,11 +400,12 @@ class TestProcessBatch:
             },
         ]
 
-        saved, failed = _process_batch(user_with_reddit, posts_data, import_job)
+        saved, failed, should_stop = _process_batch(user_with_reddit, posts_data, import_job)
 
         # Should save valid post, fail on invalid
         assert saved == 1
         assert failed == 1
+        assert should_stop is False
         assert SavedPost.objects.filter(user=user_with_reddit).count() == 1
 
     def test_process_batch_stops_at_limit(self, user_with_reddit):
@@ -394,18 +414,31 @@ class TestProcessBatch:
         subscription = user_with_reddit.subscription
         subscription.tier = "FREE"
         subscription.posts_limit = 100
-        subscription.posts_count = 100  # Already at limit
         subscription.save()
+
+        # Create 100 actual posts in database to reach limit
+        for i in range(100):
+            SavedPost.objects.create(
+                user=user_with_reddit,
+                reddit_post_id=f"t3_existing_{i}",
+                title=f"Existing Post {i}",
+                content="",
+                author="author",
+                subreddit="test",
+                post_type="text",
+                url=f"https://reddit.com/r/test/{i}",
+                reddit_created_at=timezone.now(),
+            )
 
         import_job = ImportJob.objects.create(
             user=user_with_reddit, status="IN_PROGRESS", total_items=3
         )
 
-        # Try to import 3 posts
+        # Try to import 3 more posts
         posts_data = [
             {
-                "reddit_post_id": f"t3_post{i}",
-                "title": f"Post {i}",
+                "reddit_post_id": f"t3_new_post{i}",
+                "title": f"New Post {i}",
                 "content": "",
                 "author": "author",
                 "subreddit": "test",
@@ -419,8 +452,452 @@ class TestProcessBatch:
             for i in range(3)
         ]
 
-        saved, failed = _process_batch(user_with_reddit, posts_data, import_job)
+        saved, failed, should_stop = _process_batch(user_with_reddit, posts_data, import_job)
 
         # Should not save any posts (already at limit)
         assert saved == 0
-        assert SavedPost.objects.filter(user=user_with_reddit).count() == 0
+        assert should_stop is False
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 100  # Still at limit
+
+
+@pytest.mark.django_db
+class TestIncrementalSync:
+    """Test incremental sync functionality"""
+
+    @patch("posts.tasks.RedditAPIClient")
+    @patch("posts.tasks.get_valid_reddit_token")
+    def test_incremental_sync_with_new_posts(
+        self, mock_get_token, mock_reddit_client_class, user_with_reddit
+    ):
+        """Test incremental sync imports new posts since last sync"""
+        mock_get_token.return_value = "valid_token"
+
+        # Set up existing posts and sync state
+        old_post_time = timezone.now() - timedelta(days=2)
+        existing_post = SavedPost.objects.create(
+            user=user_with_reddit,
+            reddit_post_id="t3_old_post",
+            title="Old Post",
+            content="",
+            author="author",
+            subreddit="test",
+            post_type="text",
+            url="https://reddit.com/r/test/old",
+            reddit_created_at=old_post_time,
+        )
+
+        # Set user's last sync state
+        user_with_reddit.last_synced_reddit_post_id = "t3_old_post"
+        user_with_reddit.last_import_completed_at = timezone.now() - timedelta(days=1)
+        user_with_reddit.save()
+
+        mock_client = Mock()
+        mock_reddit_client_class.return_value = mock_client
+
+        # Return new posts (should be imported)
+        mock_client.fetch_saved_posts.return_value = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_new_post1",
+                    "title": "New Post 1",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now(),
+                },
+                {
+                    "reddit_post_id": "t3_old_post",  # Existing post
+                    "title": "Old Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": old_post_time,
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        import_job = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        # Run incremental sync
+        result = import_reddit_saves_task(
+            user_with_reddit.id, import_job.id, incremental=True
+        )
+
+        assert result["success"] is True
+        assert result["total_saved"] == 1  # Only new post
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 2
+
+        # Verify sync state updated
+        user_with_reddit.refresh_from_db()
+        assert user_with_reddit.last_synced_reddit_post_id == "t3_new_post1"
+        assert user_with_reddit.last_import_completed_at is not None
+
+    @patch("posts.tasks.RedditAPIClient")
+    @patch("posts.tasks.get_valid_reddit_token")
+    def test_incremental_sync_no_new_posts(
+        self, mock_get_token, mock_reddit_client_class, user_with_reddit
+    ):
+        """Test incremental sync updates timestamp even when no new posts found"""
+        mock_get_token.return_value = "valid_token"
+
+        # Set up existing post
+        existing_post = SavedPost.objects.create(
+            user=user_with_reddit,
+            reddit_post_id="t3_existing",
+            title="Existing Post",
+            content="",
+            author="author",
+            subreddit="test",
+            post_type="text",
+            url="https://reddit.com/r/test/existing",
+            reddit_created_at=timezone.now() - timedelta(days=1),
+        )
+
+        # Set user's last sync state
+        old_sync_time = timezone.now() - timedelta(hours=2)
+        user_with_reddit.last_synced_reddit_post_id = "t3_existing"
+        user_with_reddit.last_import_completed_at = old_sync_time
+        user_with_reddit.save()
+
+        mock_client = Mock()
+        mock_reddit_client_class.return_value = mock_client
+
+        # Return only existing posts (no new posts)
+        mock_client.fetch_saved_posts.return_value = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_existing",
+                    "title": "Existing Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=1),
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        import_job = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        # Run incremental sync
+        result = import_reddit_saves_task(
+            user_with_reddit.id, import_job.id, incremental=True
+        )
+
+        assert result["success"] is True
+        assert result["total_saved"] == 0  # No new posts
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 1
+
+        # CRITICAL: Verify timestamp was updated despite no new posts
+        user_with_reddit.refresh_from_db()
+        assert user_with_reddit.last_import_completed_at > old_sync_time
+        assert user_with_reddit.last_synced_reddit_post_id == "t3_existing"
+
+    @patch("posts.tasks.RedditAPIClient")
+    @patch("posts.tasks.get_valid_reddit_token")
+    def test_incremental_sync_stops_at_synced_post_id(
+        self, mock_get_token, mock_reddit_client_class, user_with_reddit
+    ):
+        """Test incremental sync stops when it reaches last synced post ID"""
+        mock_get_token.return_value = "valid_token"
+
+        # Upgrade to PREMIUM to avoid limit checks
+        subscription = user_with_reddit.subscription
+        subscription.tier = "PREMIUM"
+        subscription.posts_limit = -1
+        subscription.save()
+
+        # Set up existing post
+        existing_post = SavedPost.objects.create(
+            user=user_with_reddit,
+            reddit_post_id="t3_synced_post",
+            title="Synced Post",
+            content="",
+            author="author",
+            subreddit="test",
+            post_type="text",
+            url="https://reddit.com/r/test/synced",
+            reddit_created_at=timezone.now() - timedelta(days=2),
+        )
+
+        # Set user's last sync state
+        user_with_reddit.last_synced_reddit_post_id = "t3_synced_post"
+        user_with_reddit.last_import_completed_at = timezone.now() - timedelta(days=1)
+        user_with_reddit.save()
+
+        mock_client = Mock()
+        mock_reddit_client_class.return_value = mock_client
+
+        # First batch has new posts
+        batch1 = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_new1",
+                    "title": "New Post 1",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now(),
+                },
+                {
+                    "reddit_post_id": "t3_synced_post",  # Stop here
+                    "title": "Synced Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=2),
+                },
+            ],
+            "after": "cursor1",
+            "has_more": True,
+        }
+
+        # Second batch should NOT be fetched (stopped at synced post)
+        batch2 = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_old",
+                    "title": "Old Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=3),
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        mock_client.fetch_saved_posts.side_effect = [batch1, batch2]
+
+        import_job = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        # Run incremental sync
+        result = import_reddit_saves_task(
+            user_with_reddit.id, import_job.id, incremental=True
+        )
+
+        assert result["success"] is True
+        assert result["total_saved"] == 1  # Only t3_new1
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 2
+
+        # Verify second batch was NOT fetched (call_count should be 1)
+        assert mock_client.fetch_saved_posts.call_count == 1
+
+    @patch("posts.tasks.RedditAPIClient")
+    @patch("posts.tasks.get_valid_reddit_token")
+    def test_incremental_sync_stops_at_timestamp(
+        self, mock_get_token, mock_reddit_client_class, user_with_reddit
+    ):
+        """Test incremental sync stops when posts are older than last sync timestamp"""
+        mock_get_token.return_value = "valid_token"
+
+        # Set up user's last sync timestamp (no post ID)
+        last_sync_time = timezone.now() - timedelta(days=1)
+        user_with_reddit.last_synced_reddit_post_id = None
+        user_with_reddit.last_import_completed_at = last_sync_time
+        user_with_reddit.save()
+
+        mock_client = Mock()
+        mock_reddit_client_class.return_value = mock_client
+
+        # Return posts - some newer, some older than last sync
+        mock_client.fetch_saved_posts.return_value = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_new",
+                    "title": "New Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now(),  # Newer
+                },
+                {
+                    "reddit_post_id": "t3_old",
+                    "title": "Old Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=2),  # Older
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        import_job = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        # Run incremental sync
+        result = import_reddit_saves_task(
+            user_with_reddit.id, import_job.id, incremental=True
+        )
+
+        assert result["success"] is True
+        assert result["total_saved"] == 1  # Only new post
+        assert SavedPost.objects.filter(reddit_post_id="t3_new").exists()
+        assert not SavedPost.objects.filter(reddit_post_id="t3_old").exists()
+
+    @patch("posts.tasks.RedditAPIClient")
+    @patch("posts.tasks.get_valid_reddit_token")
+    def test_incremental_sync_after_zero_new_posts_sync(
+        self, mock_get_token, mock_reddit_client_class, user_with_reddit
+    ):
+        """Test that incremental sync works correctly after a sync that found 0 new posts"""
+        mock_get_token.return_value = "valid_token"
+
+        # First sync: No new posts
+        existing_post = SavedPost.objects.create(
+            user=user_with_reddit,
+            reddit_post_id="t3_existing",
+            title="Existing Post",
+            content="",
+            author="author",
+            subreddit="test",
+            post_type="text",
+            url="https://reddit.com/r/test/existing",
+            reddit_created_at=timezone.now() - timedelta(days=2),
+        )
+
+        user_with_reddit.last_synced_reddit_post_id = "t3_existing"
+        first_sync_time = timezone.now() - timedelta(hours=2)
+        user_with_reddit.last_import_completed_at = first_sync_time
+        user_with_reddit.save()
+
+        mock_client = Mock()
+        mock_reddit_client_class.return_value = mock_client
+
+        # First incremental sync: Returns only existing post (0 new)
+        mock_client.fetch_saved_posts.return_value = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_existing",
+                    "title": "Existing Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=2),
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        import_job1 = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        result1 = import_reddit_saves_task(
+            user_with_reddit.id, import_job1.id, incremental=True
+        )
+
+        assert result1["success"] is True
+        assert result1["total_saved"] == 0
+
+        # Verify timestamp was updated (THIS IS THE FIX!)
+        user_with_reddit.refresh_from_db()
+        second_sync_time = user_with_reddit.last_import_completed_at
+        assert second_sync_time > first_sync_time
+
+        # Second incremental sync: Now return a NEW post
+        mock_client.fetch_saved_posts.return_value = {
+            "items": [
+                {
+                    "reddit_post_id": "t3_brand_new",
+                    "title": "Brand New Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now(),
+                },
+                {
+                    "reddit_post_id": "t3_existing",
+                    "title": "Existing Post",
+                    "content": "",
+                    "author": "author",
+                    "subreddit": "test",
+                    "post_type": "text",
+                    "url": "",
+                    "thumbnail": "",
+                    "score": 10,
+                    "num_comments": 5,
+                    "reddit_created_at": timezone.now() - timedelta(days=2),
+                },
+            ],
+            "after": None,
+            "has_more": False,
+        }
+
+        import_job2 = ImportJob.objects.create(
+            user=user_with_reddit, status="PENDING", total_items=0
+        )
+
+        result2 = import_reddit_saves_task(
+            user_with_reddit.id, import_job2.id, incremental=True
+        )
+
+        # CRITICAL: Should import the new post because timestamp was updated correctly
+        assert result2["success"] is True
+        assert result2["total_saved"] == 1
+        assert SavedPost.objects.filter(reddit_post_id="t3_brand_new").exists()
+        assert SavedPost.objects.filter(user=user_with_reddit).count() == 2

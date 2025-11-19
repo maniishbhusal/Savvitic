@@ -124,7 +124,19 @@ class UserSubscription(models.Model):
         if self.posts_limit == -1:
             return True
 
-        return (self.posts_count + count) <= self.posts_limit
+        # Count actual non-deleted posts in database (not the cached posts_count)
+        # This ensures accurate limits even after downgrade with excess posts
+        from posts.models import SavedPost
+        actual_count = SavedPost.objects.filter(
+            user=self.user,
+            is_deleted=False
+        ).count()
+
+        # If already over limit (due to downgrade), block all new imports
+        if actual_count >= self.posts_limit:
+            return False
+
+        return (actual_count + count) <= self.posts_limit
 
     def can_create_reminder(self):
         """

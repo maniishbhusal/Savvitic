@@ -203,15 +203,27 @@ def import_reddit_saves_task(self, user_id: int, import_job_id: int, incremental
         user.subscription.increment_posts_count(count=total_saved)
 
         # Update sync tracking fields on user (for incremental sync)
-        if total_saved > 0:
-            # Get the most recent post to track for next sync
-            most_recent_post = SavedPost.objects.filter(user=user).order_by('-reddit_created_at').first()
-            if most_recent_post:
-                user.last_synced_reddit_post_id = most_recent_post.reddit_post_id
+        # IMPORTANT: Always update timestamp for incremental syncs, even if no new posts
+        # This ensures the timestamp-based fallback works correctly on subsequent syncs
+        if incremental or total_saved > 0:
+            if total_saved > 0:
+                # Get the most recent post to track for next sync
+                most_recent_post = SavedPost.objects.filter(user=user).order_by('-reddit_created_at').first()
+                if most_recent_post:
+                    user.last_synced_reddit_post_id = most_recent_post.reddit_post_id
+                    user.last_import_completed_at = timezone.now()
+                    user.save(update_fields=['last_synced_reddit_post_id', 'last_import_completed_at'])
+                    logger.info(
+                        f"Updated sync tracking for user {user.username}: last_post_id={most_recent_post.reddit_post_id}",
+                        extra={"user_id": user_id},
+                    )
+            else:
+                # No new posts found, but still update timestamp for incremental sync
+                # This prevents the timestamp-based fallback from breaking
                 user.last_import_completed_at = timezone.now()
-                user.save(update_fields=['last_synced_reddit_post_id', 'last_import_completed_at'])
+                user.save(update_fields=['last_import_completed_at'])
                 logger.info(
-                    f"Updated sync tracking for user {user.username}: last_post_id={most_recent_post.reddit_post_id}",
+                    f"Updated sync timestamp for user {user.username} (no new posts)",
                     extra={"user_id": user_id},
                 )
 
