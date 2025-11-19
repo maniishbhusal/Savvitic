@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { LogOut, AlertCircle, Loader2, Settings } from 'lucide-react';
+import { LogOut, AlertCircle, Loader2, Settings, Crown, Archive } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   DashboardLayout,
@@ -21,9 +21,10 @@ import {
 } from '@/components/posts';
 import { NotificationBell } from '@/components/reminders';
 import { usePosts, useHasPosts } from '@/hooks/usePosts';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { SavedPost } from '@/lib/api';
+import { getExcessData } from '@/lib/api';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -36,6 +37,13 @@ const Dashboard = () => {
   const [allLoadedPosts, setAllLoadedPosts] = useState<SavedPost[]>([]);
 
   const { hasPosts, isLoading: isCheckingPosts } = useHasPosts();
+
+  // Fetch excess data for FREE tier users
+  const { data: excessData } = useQuery({
+    queryKey: ['excessData'],
+    queryFn: getExcessData,
+    enabled: !!user,
+  });
 
   // Post action handlers
   const handlePostClick = (post: SavedPost) => {
@@ -173,6 +181,53 @@ const Dashboard = () => {
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
               Failed to load posts. Please try refreshing the page.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Excess Posts Warning for FREE tier users */}
+        {excessData && excessData.posts.excess > 0 && (
+          <Alert className="border-orange-500 bg-orange-50 dark:bg-orange-950/20 mb-4">
+            <Archive className="h-4 w-4 text-orange-600" />
+            <AlertDescription className="text-sm text-orange-800 dark:text-orange-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="font-medium">
+                    {excessData.posts.excess} post{excessData.posts.excess > 1 ? 's' : ''} archived.
+                  </span>
+                  {' '}Showing {excessData.posts.visible} of {excessData.posts.total} posts (FREE tier limit).
+                </div>
+                <Link to="/settings?upgrade=true">
+                  <Button size="sm" className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700">
+                    <Crown className="w-3 h-3 mr-1.5" />
+                    Upgrade to Premium
+                  </Button>
+                </Link>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Excess Reminders Warning for FREE tier users */}
+        {excessData && excessData.reminders.excess > 0 && (
+          <Alert className="border-amber-500 bg-amber-50 dark:bg-amber-950/20 mb-4">
+            <AlertCircle className="h-4 w-4 text-amber-600" />
+            <AlertDescription className="text-sm text-amber-800 dark:text-amber-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="font-medium">
+                    {excessData.reminders.inactive} reminder{excessData.reminders.inactive > 1 ? 's' : ''} inactive.
+                  </span>
+                  {' '}Only {excessData.reminders.limit} reminder{excessData.reminders.limit > 1 ? 's' : ''} allowed on FREE tier.
+                  {' '}Delete inactive reminders or upgrade to activate more.
+                </div>
+                <Link to="/settings?upgrade=true">
+                  <Button size="sm" className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700">
+                    <Crown className="w-3 h-3 mr-1.5" />
+                    Upgrade
+                  </Button>
+                </Link>
+              </div>
             </AlertDescription>
           </Alert>
         )}
