@@ -43,3 +43,17 @@ class UserSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+    def validate_email(self, value):
+        """Validate email uniqueness when updating"""
+        if value:
+            # Get the user instance being updated (only available in update context)
+            user = self.instance
+
+            # Check if email is already taken by another user
+            if user and User.objects.filter(email=value).exclude(id=user.id).exists():
+                raise serializers.ValidationError(
+                    "This email is already in use by another account."
+                )
+
+        return value

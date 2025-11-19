@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Send, CheckCircle2, Mail, AlertCircle, Clock } from 'lucide-react';
+import { Loader2, CheckCircle2, Mail, AlertCircle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { updateNotificationEmail, sendTestEmail, sendVerificationEmail } from '@/lib/api';
+import { updateNotificationEmail, sendVerificationEmail } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
@@ -26,7 +26,6 @@ export const NotificationPreferences = ({
   const [email, setEmail] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSendingTest, setIsSendingTest] = useState(false);
   const [isSendingVerification, setIsSendingVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
@@ -87,45 +86,27 @@ export const NotificationPreferences = ({
 
       setHasChanges(false);
     } catch (err) {
-      if (err instanceof Error) {
+      // Handle specific email validation errors from backend
+      if (err && typeof err === 'object' && 'response' in err) {
+        const axiosError = err as { response?: { data?: { email?: string | string[] } } };
+        if (axiosError.response?.data?.email) {
+          // DRF validation error format: { "email": ["error message"] }
+          const emailError = Array.isArray(axiosError.response.data.email)
+            ? axiosError.response.data.email[0]
+            : axiosError.response.data.email;
+          setError(emailError);
+        } else if (err instanceof Error) {
+          setError(err.message);
+        } else {
+          setError('Failed to save preferences. Please try again.');
+        }
+      } else if (err instanceof Error) {
         setError(err.message);
       } else {
         setError('Failed to save preferences. Please try again.');
       }
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleSendTest = async () => {
-    setError(null);
-
-    if (!email.trim()) {
-      setError('Please enter an email address first');
-      return;
-    }
-
-    if (!isValidEmail(email.trim())) {
-      setError('Please enter a valid email address');
-      return;
-    }
-
-    setIsSendingTest(true);
-
-    try {
-      await sendTestEmail(email.trim());
-
-      toast.success('Test email sent!', {
-        description: `Check your inbox at ${email.trim()}`,
-      });
-    } catch (err) {
-      if (err instanceof Error) {
-        toast.error('Failed to send test email. Please try again.');
-      } else {
-        toast.error('Failed to send test email. Please try again.');
-      }
-    } finally {
-      setIsSendingTest(false);
     }
   };
 
@@ -146,14 +127,19 @@ export const NotificationPreferences = ({
 
       // Refresh user to get updated email_verification_sent_at
       await refreshUser();
-    } catch (err: any) {
-      if (err.response?.data?.code === 'RATE_LIMIT_EXCEEDED') {
-        toast.error('Too many verification emails sent', {
-          description: 'Please wait before trying again.',
-        });
-      } else if (err.response?.data?.code === 'ALREADY_VERIFIED') {
-        toast.info('Email already verified!');
-        await refreshUser();
+    } catch (err) {
+      if (err && typeof err === 'object' && 'response' in err) {
+        const axiosError = err as { response?: { data?: { code?: string } } };
+        if (axiosError.response?.data?.code === 'RATE_LIMIT_EXCEEDED') {
+          toast.error('Too many verification emails sent', {
+            description: 'Please wait before trying again.',
+          });
+        } else if (axiosError.response?.data?.code === 'ALREADY_VERIFIED') {
+          toast.info('Email already verified!');
+          await refreshUser();
+        } else {
+          toast.error('Failed to send verification email. Please try again.');
+        }
       } else {
         toast.error('Failed to send verification email. Please try again.');
       }
@@ -279,39 +265,6 @@ export const NotificationPreferences = ({
               : "We'll send reminder notifications to this email address after verification"}
           </p>
         </div>
-
-        {/* Test Email Button - Only show if verified */}
-        {user?.email_verified && (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleSendTest}
-              disabled={
-                isSendingTest ||
-                isSaving ||
-                !email.trim() ||
-                !isValidEmail(email.trim())
-              }
-            >
-              {isSendingTest ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                <>
-                  <Send className="mr-2 h-4 w-4" />
-                  Send Test Email
-                </>
-              )}
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Send a test reminder to verify your email
-            </p>
-          </div>
-        )}
 
         {/* Error Message */}
         {error && (

@@ -617,15 +617,6 @@ export const updateNotificationEmail = async (
   });
 };
 
-/**
- * Send a test reminder email to verify email configuration
- */
-export const sendTestEmail = async (email: string): Promise<void> => {
-  await api.post('/reminders/send-test-email/', {
-    email,
-  });
-};
-
 // =====================
 // Email Verification API
 // =====================

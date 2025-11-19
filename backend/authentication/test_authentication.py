@@ -48,6 +48,45 @@ class TestUserProfileView:
         user.refresh_from_db()
         assert user.email == new_email
 
+    def test_update_profile_with_duplicate_email(self, authenticated_client, user):
+        """Test that updating email to an existing email is rejected"""
+        # Create another user with an email
+        existing_user = User.objects.create_user(
+            username='existing_user',
+            reddit_id='existing_reddit_id',
+            email='existing@example.com',
+            email_verified=True
+        )
+
+        # Try to update current user's email to the existing user's email
+        response = authenticated_client.patch(
+            '/api/auth/profile/',
+            {'email': existing_user.email},
+            format='json'
+        )
+
+        # Should be rejected with validation error
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert 'email' in response.data
+        assert 'already in use' in str(response.data['email']).lower()
+
+        # Verify user's email was not changed
+        user.refresh_from_db()
+        assert user.email != existing_user.email
+
+    def test_update_profile_with_own_email(self, authenticated_client, user):
+        """Test that user can keep their own email (no change)"""
+        # User updates profile with their current email (no change)
+        response = authenticated_client.patch(
+            '/api/auth/profile/',
+            {'email': user.email},
+            format='json'
+        )
+
+        # Should succeed (no conflict with self)
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data['email'] == user.email
+
 
 @pytest.mark.django_db
 class TestLogoutView:
