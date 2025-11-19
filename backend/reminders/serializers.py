@@ -25,6 +25,7 @@ class ReminderSerializer(serializers.ModelSerializer):
             "post",
             "reminder_date",
             "message",
+            "is_active",
             "is_triggered",
             "is_read",
             "triggered_at",
@@ -35,6 +36,7 @@ class ReminderSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "is_active",
             "is_triggered",
             "is_read",
             "triggered_at",
@@ -78,6 +80,7 @@ class ReminderListSerializer(serializers.ModelSerializer):
             "post",
             "reminder_date",
             "message",
+            "is_active",
             "is_triggered",
             "is_read",
             "triggered_at",
@@ -102,6 +105,7 @@ class ReminderDetailSerializer(serializers.ModelSerializer):
             "post",
             "reminder_date",
             "message",
+            "is_active",
             "is_triggered",
             "is_read",
             "is_snoozed",
