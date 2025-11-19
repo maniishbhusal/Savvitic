@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Bell,
   Clock,
+  Crown,
   Edit,
   ExternalLink,
   Loader2,
@@ -225,15 +226,23 @@ const ReminderCard = ({
     <Card
       className={cn(
         'transition-all hover:shadow-md',
-        reminder.is_triggered && 'border-primary/50'
+        reminder.is_triggered && 'border-primary/50',
+        !reminder.is_active && 'opacity-60 border-muted bg-muted/30'
       )}
     >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0 space-y-1">
-            <CardTitle className="text-base line-clamp-2">
-              {reminder.post.title}
-            </CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base line-clamp-2">
+                {reminder.post.title}
+              </CardTitle>
+              {!reminder.is_active && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 flex-shrink-0">
+                  Inactive
+                </span>
+              )}
+            </div>
             <CardDescription className="text-xs">
               r/{reminder.post.subreddit}
             </CardDescription>
@@ -286,6 +295,18 @@ const ReminderCard = ({
           </p>
         )}
 
+        {/* Inactive Reminder Warning */}
+        {!reminder.is_active && (
+          <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/30 rounded-md">
+            <Crown className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-amber-800 dark:text-amber-200">
+                This reminder is inactive due to FREE tier limits. Upgrade to Premium to activate it, or delete it to create a new one.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex items-center gap-2 pt-2">
           <Button
@@ -304,10 +325,16 @@ const ReminderCard = ({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {onEdit && !reminder.is_triggered && (
+              {onEdit && !reminder.is_triggered && reminder.is_active && (
                 <DropdownMenuItem onClick={() => onEdit(reminder)}>
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
+                </DropdownMenuItem>
+              )}
+              {!reminder.is_active && (
+                <DropdownMenuItem disabled className="text-muted-foreground">
+                  <Edit className="h-4 w-4 mr-2" />
+                  Edit (Inactive)
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
