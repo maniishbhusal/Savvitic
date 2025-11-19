@@ -225,6 +225,32 @@ export const getSubscriptionDetails = async (): Promise<SubscriptionDetails> => 
   return response.data;
 };
 
+export interface ExcessDataResponse {
+  posts: {
+    total: number;
+    limit: number;
+    excess: number;
+    can_import: boolean;
+    visible: number;
+  };
+  reminders: {
+    total: number;
+    active: number;
+    inactive: number;
+    limit: number;
+    excess: number;
+    can_create: boolean;
+  };
+}
+
+/**
+ * Get excess data information after subscription downgrade
+ */
+export const getExcessData = async (): Promise<ExcessDataResponse> => {
+  const response = await api.get('/subscriptions/excess-data/');
+  return response.data;
+};
+
 // =====================
 // Posts API
 // =====================
@@ -489,6 +515,7 @@ export interface Reminder {
   post: PostInReminder;
   reminder_date: string;
   message: string;
+  is_active: boolean;
   is_triggered: boolean;
   is_read: boolean;
   is_snoozed: boolean;
